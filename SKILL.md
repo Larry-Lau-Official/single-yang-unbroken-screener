@@ -1,5 +1,5 @@
 ---
-name: single-yang-unbroken
+name: single-yang-unbroken-screener
 version: 1.0.0
 display_name: 胡诌单阳不破选股器
 display_name_en: HuZhou Single-Yang-Unbroken Screener

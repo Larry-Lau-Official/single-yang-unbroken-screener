@@ -93,8 +93,8 @@ BaoStock 0.9.4 在 Python 3.13 + 新版 pandas 下 `rs.next()` 会死循环，�
 需要 Python 3.10 及以上（开发与验证环境为 Python 3.13）。
 
 ```bash
-git clone <仓库地址> single-yang-unbroken
-cd single-yang-unbroken
+git clone <仓库地址> single-yang-unbroken-screener
+cd single-yang-unbroken-screener
 python -m pip install -r requirements.txt
 ```
 
@@ -106,10 +106,10 @@ python -m pip install -r requirements.txt
 
 ```bash
 # Windows
-git clone <仓库地址> "%USERPROFILE%\.workbuddy\skills\single-yang-unbroken"
+git clone <仓库地址> "%USERPROFILE%\.workbuddy\skills\single-yang-unbroken-screener"
 
 # macOS / Linux
-git clone <仓库地址> ~/.workbuddy/skills/single-yang-unbroken
+git clone <仓库地址> ~/.workbuddy/skills/single-yang-unbroken-screener
 ```
 
 技能显示名为「胡诌单阳不破选股器」，图标为目录内的 `_icon.svg`。`_user_meta.json` 不写绝对路径，换设备无需修改。

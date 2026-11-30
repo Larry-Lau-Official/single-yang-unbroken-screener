@@ -93,8 +93,8 @@ Compatibility note: BaoStock 0.9.4 can loop indefinitely on `rs.next()` under Py
 Python 3.10 or newer is required (development and validation used Python 3.13).
 
 ```bash
-git clone <repository-url> single-yang-unbroken
-cd single-yang-unbroken
+git clone <repository-url> single-yang-unbroken-screener
+cd single-yang-unbroken-screener
 python -m pip install -r requirements.txt
 ```
 
@@ -106,10 +106,10 @@ Clone the repository into your WorkBuddy skills directory, then restart WorkBudd
 
 ```bash
 # Windows
-git clone <repository-url> "%USERPROFILE%\.workbuddy\skills\single-yang-unbroken"
+git clone <repository-url> "%USERPROFILE%\.workbuddy\skills\single-yang-unbroken-screener"
 
 # macOS / Linux
-git clone <repository-url> ~/.workbuddy/skills/single-yang-unbroken
+git clone <repository-url> ~/.workbuddy/skills/single-yang-unbroken-screener
 ```
 
 The skill display name is "胡诌单阳不破选股器" and its icon is `_icon.svg` in the directory. `_user_meta.json` contains no absolute paths, so no changes are needed on a new device.
