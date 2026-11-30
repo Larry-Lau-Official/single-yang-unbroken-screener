@@ -3,9 +3,9 @@ name: single-yang-unbroken
 version: 1.0.0
 display_name: 胡诌单阳不破选股器
 display_name_en: HuZhou Single-Yang-Unbroken Screener
-description: 基于「单阳不破」N 字接力形态筛选 A 股个股——先出一根放量攻击性大阳线（左竖立桩），随后 3–8 根 K 线缩量横盘/浅回踩且全程不破该大阳线最低价（中间横笔），待放量阳线收盘突破横盘箱体上沿及首阳高点时形成 N 字右竖（放量过顶）。默认筛「放量过顶确认」，可用 --stage watch 切到「缩量横盘潜伏」。自动排除科创板、北交所、ST 股；总市值 < 300 亿、股价 < 50 元。当用户要求选股、筛选股票、找单阳不破形态或 N 字接力个股时使用本技能。仅供学习研究与娱乐，不构成投资建议。
-description_zh: 基于「单阳不破」N 字接力形态筛选 A 股个股——先出一根放量攻击性大阳线（左竖立桩），随后 3–8 根 K 线缩量横盘/浅回踩且全程不破该大阳线最低价（中间横笔），待放量阳线收盘突破横盘箱体上沿及首阳高点时形成 N 字右竖（放量过顶）。默认筛「放量过顶确认」，可用 --stage watch 切到「缩量横盘潜伏」。自动排除科创板、北交所、ST 股；总市值 < 300 亿、股价 < 50 元。当用户要求选股、筛选股票、找单阳不破形态或 N 字接力个股时使用本技能。仅供学习研究与娱乐，不构成投资建议。
-description_en: Screen A-shares for the "Single Yang Unbroken" N-shaped continuation pattern, which comprises a heavy-volume bullish spike (the left pillar), followed by 3 to 8 sessions of contracted-volume sideways action whose intraday lows never break the spike's low (the middle bar), and finally a volume-backed bullish close above both the consolidation ceiling and the spike high (the right pillar). The default mode targets the breakout confirmation; use --stage watch for the pre-breakout consolidation. Excludes STAR Market, Beijing Stock Exchange, and ST stocks. Market cap below CNY 30 billion and price below CNY 50. Use when the user asks for single-yang-unbroken or N-shape stock screening. For learning, research, and entertainment only, not investment advice.
+description: 基于「单阳不破」N 字接力形态筛选 A 股个股——先出一根放量攻击性大阳线（左竖立桩），随后 3–8 根 K 线缩量横盘/浅回踩且全程不破该大阳线最低价（中间横笔），待放量阳线收盘突破横盘箱体上沿及首阳高点时形成 N 字右竖（放量过顶）。默认同时输出「放量过顶确认」与「缩量横盘潜伏」两类结果，结果中以「运行模式」字段区分；可用 --stage confirm/watch 单独筛选。自动排除科创板、北交所、ST 股；总市值 < 300 亿、股价 < 50 元。当用户要求选股、筛选股票、找单阳不破形态或 N 字接力个股时使用本技能。仅供学习研究与娱乐，不构成投资建议。
+description_zh: 基于「单阳不破」N 字接力形态筛选 A 股个股——先出一根放量攻击性大阳线（左竖立桩），随后 3–8 根 K 线缩量横盘/浅回踩且全程不破该大阳线最低价（中间横笔），待放量阳线收盘突破横盘箱体上沿及首阳高点时形成 N 字右竖（放量过顶）。默认同时输出「放量过顶确认」与「缩量横盘潜伏」两类结果，结果中以「运行模式」字段区分；可用 --stage confirm/watch 单独筛选。自动排除科创板、北交所、ST 股；总市值 < 300 亿、股价 < 50 元。当用户要求选股、筛选股票、找单阳不破形态或 N 字接力个股时使用本技能。仅供学习研究与娱乐，不构成投资建议。
+description_en: Screen A-shares for the "Single Yang Unbroken" N-shaped continuation pattern, which comprises a heavy-volume bullish spike (the left pillar), followed by 3 to 8 sessions of contracted-volume sideways action whose intraday lows never break the spike's low (the middle bar), and finally a volume-backed bullish close above both the consolidation ceiling and the spike high (the right pillar). By default both modes run and are merged in the output with a run-mode column; use --stage confirm or --stage watch for a single mode. Excludes STAR Market, Beijing Stock Exchange, and ST stocks. Market cap below CNY 30 billion and price below CNY 50. Use when the user asks for single-yang-unbroken or N-shape stock screening. For learning, research, and entertainment only, not investment advice.
 agent_created: true
 ---
 
@@ -13,7 +13,7 @@ agent_created: true
 
 ## 用途
 
-从全 A 股中筛出符合「单阳立桩 → 缩量不破 → 放量过顶」三段结构的 N 字接力个股。默认模式 `--stage confirm` 筛**已放量过顶、N 字右竖确认成立**的强势中继；`--stage watch` 筛**仍在缩量横盘、等待放量过顶**的潜伏票。输出 CSV、JSON 与 Excel 友好版 XLSX，按评分排序，附强弱分级与首阳低点防守位。
+从全 A 股中筛出符合「单阳立桩 → 缩量不破 → 放量过顶」三段结构的 N 字接力个股。默认模式 `--stage both` **同时输出两类结果**：**已放量过顶、N 字右竖确认成立**的强势中继（`过顶确认`），以及**仍在缩量横盘、等待放量过顶**的潜伏票（`潜伏待突破`），结果中以「运行模式」字段注明。可用 `--stage confirm` 或 `--stage watch` 只筛其中一类。输出 CSV、JSON 与 Excel 友好版 XLSX，按评分排序，附强弱分级与首阳低点防守位。
 
 这与「大阳线后已经连续拉升、远离起涨点」的票不同——本策略关注的是横盘不破、刚完成或即将完成二波过顶的状态。
 
@@ -65,7 +65,9 @@ python scripts/screen.py
 常用参数：
 
 ```bash
-python scripts/screen.py --stage watch        # 潜伏模式：筛缩量横盘、等待过顶
+python scripts/screen.py --stage both         # 默认：过顶确认 + 潜伏待突破 一起输出
+python scripts/screen.py --stage confirm      # 仅筛放量过顶确认
+python scripts/screen.py --stage watch        # 仅筛缩量横盘潜伏
 python scripts/screen.py --body-min 7         # 首阳实体涨幅至少 7%（更强势）
 python scripts/screen.py --first-vol-ratio 2  # 首阳量比提高到 2 倍
 python scripts/screen.py --consol-vol-ratio 0.5 # 横盘需缩至首阳量一半以下

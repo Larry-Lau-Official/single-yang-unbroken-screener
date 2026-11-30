@@ -10,7 +10,7 @@
 > - Market data comes from third-party services and **the copyright belongs to the respective providers**. This project does not bundle, distribute, resell, or publicly disclose any market data. Users must comply with the terms of service of the relevant providers.
 > - Do not use this project for any unlawful purpose. Do not redistribute, resell, leak or publicly disclose cached market data or result files.
 
-A command-line tool that screens A-share stocks for the **"Single Yang Unbroken" (单阳不破) N-shaped continuation pattern** using daily K-lines. It can also be installed as a WorkBuddy skill. It looks for a three-stage structure: **a heavy-volume bullish spike that plants the pillar (left leg) → 3 to 8 sessions of contracted-volume sideways action that never breaks the spike's low (middle bar) → a volume-backed bullish close above both the consolidation ceiling and the spike high (right leg confirmation)**. The default mode targets the breakout confirmation; use `--stage watch` to find stocks still consolidating before the breakout.
+A command-line tool that screens A-share stocks for the **"Single Yang Unbroken" (单阳不破) N-shaped continuation pattern** using daily K-lines. It can also be installed as a WorkBuddy skill. It looks for a three-stage structure: **a heavy-volume bullish spike that plants the pillar (left leg) → 3 to 8 sessions of contracted-volume sideways action that never breaks the spike's low (middle bar) → a volume-backed bullish close above both the consolidation ceiling and the spike high (right leg confirmation)**. By default (`--stage both`) it outputs both breakout-confirmed and pre-breakout consolidating stocks, distinguished by the Run Mode column; use `--stage confirm` or `--stage watch` for only one category.
 
 The **data source, market/board filters, market-cap and price pre-filters, cache strategy, and output format** are kept identical to [`expma-pullback-screener`](https://github.com/). The only difference is that **no EXPMA/moving-average filter is used** — the screening is based on the three-stage single-yang-unbroken pattern instead.
 
@@ -69,9 +69,12 @@ Once all hard conditions are met, a score is assigned using: strength grade, spi
 
 ### 1.7 Two run modes
 
+By default `--stage both` runs **both modes and merges the output**; each result is labelled in the Run Mode column. Use a single-mode option when only one category is needed.
+
 | Mode | Option | Target |
 |------|--------|--------|
-| Breakout confirmation (default) | `--stage confirm` | Breakout already happened, right leg confirmed |
+| Both modes (default) | `--stage both` | Output both breakout-confirmed and pre-breakout stocks, labelled by mode |
+| Breakout confirmation | `--stage confirm` | Breakout already happened, right leg confirmed |
 | Pre-breakout watch | `--stage watch` | Still consolidating on contracting volume, awaiting the second leg |
 
 ## 2. Data source and compliance
@@ -128,7 +131,9 @@ The program serially scans the filtered universe and writes results to `output/s
 ### Common options
 
 ```bash
-python scripts/screen.py --stage watch         # watch mode: consolidation awaiting breakout
+python scripts/screen.py --stage both          # default: both breakout and watch modes
+python scripts/screen.py --stage confirm       # breakout confirmation only
+python scripts/screen.py --stage watch         # pre-breakout consolidation only
 python scripts/screen.py --body-min 7          # spike body gain at least 7%
 python scripts/screen.py --first-vol-ratio 2   # spike volume ratio at least 2x
 python scripts/screen.py --first-vol-max 6     # extreme-volume cap down to 6x
@@ -166,7 +171,7 @@ The raw CSV/JSON headers are Chinese. The table below maps them to English.
 | 总市值(亿) | Market cap in units of CNY 100 million, from the Sina snapshot |
 | 状态 | `命中` = Hit; `备选(弱N/横盘偏长)` = Watchlist (weak N or long consolidation); `潜伏(待过顶)` = watch-mode result |
 | 形态分级 | `超强N` = Super N; `标准N` = Standard N; `弱N` = Weak N |
-| 运行模式 | `过顶确认` = breakout confirmation; `潜伏待突破` = pre-breakout watch |
+| 运行模式 | `过顶确认` = breakout confirmation; `潜伏待突破` = pre-breakout watch. Both categories are emitted by default and distinguished by this column |
 | 首阳日 / 首阳实体涨幅% / 首阳涨幅% / 首阳量比 / 首阳涨停 | Spike date, body gain, daily change, volume ratio, limit-up flag |
 | 横盘起日 / 横盘止日 / 横盘根数 / 横盘最低价 / 横盘缩量比 / 横盘阳线数 / 箱体上沿 | Consolidation window, length, lowest low, volume contraction, up-bar count, ceiling |
 | 防守位(首阳低点) | Invalidation line; a close below invalidates the N-shape |

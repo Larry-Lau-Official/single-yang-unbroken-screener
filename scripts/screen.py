@@ -20,9 +20,10 @@
   过顶缩量或确认笔非阳线 → 不入选。
 
 运行模式：
-  --stage confirm（默认）：确认笔为最近交易日（可用 --confirm-offset 放宽到最近数日），
+  --stage both（默认）    ：同时运行以下两种模式并合并输出，用「运行模式」字段区分。
+  --stage confirm        ：确认笔为最近交易日（可用 --confirm-offset 放宽到最近数日），
                            筛「已完成 N 字右竖」的强势中继。
-  --stage watch           ：最新交易日仍处于缩量横盘段内，筛「等待放量过顶」的潜伏票。
+  --stage watch          ：最新交易日仍处于缩量横盘段内，筛「等待放量过顶」的潜伏票。
 
 数据源：BaoStock（证券宝，默认，依赖见 requirements.txt；本地 vendor/ 可选），
 网页接口（新浪/东财/腾讯）备用。前置过滤（板块/ST/市值/股价）与
@@ -44,7 +45,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 DEFAULT_CFG = {
     # —— 形态参数（单阳不破）——
-    "stage": "confirm",       # confirm=放量过顶确认 / watch=缩量横盘潜伏
+    "stage": "both",          # both=过顶确认+潜伏待突破都输出（默认）/ confirm / watch
     "body_min": 5.0,          # 首阳实体涨幅下限 %（强势取 7）
     "first_vol_ratio": 1.5,   # 首阳量 / 前 5 日均量 下限
     "first_vol_max": 8.0,     # 首阳量 / 前 5 日均量 上限（超过降权，非硬排除）
@@ -510,6 +511,26 @@ def analyze(stock: dict, bars: list[dict], cfg: dict) -> dict | None:
     return best
 
 
+def analyze_all(stock: dict, bars: list[dict], cfg: dict) -> list[dict]:
+    """按 cfg['stage'] 运行一种或两种模式，返回全部命中结果。
+
+    both 模式分别以 confirm / watch 运行 analyze 并合并；两种模式互斥
+    （confirm 要求已过顶，watch 要求尚未过顶），同一只个股最多各命中一次，
+    结果用「运行模式」字段区分。
+    """
+    if cfg["stage"] != "both":
+        item = analyze(stock, bars, cfg)
+        return [item] if item else []
+    out: list[dict] = []
+    for sub_stage in ("confirm", "watch"):
+        sub_cfg = dict(cfg)
+        sub_cfg["stage"] = sub_stage
+        item = analyze(stock, bars, sub_cfg)
+        if item:
+            out.append(item)
+    return out
+
+
 # ---------------------------------------------------------------------------
 # 结果保存与展示
 # ---------------------------------------------------------------------------
@@ -552,8 +573,12 @@ def _write_xlsx(path: str, results: list[dict], fields: list[str]) -> bool:
 def save_results(results: list[dict], cfg: dict, out_dir: str,
                  scope: str = "") -> tuple[str, str]:
     results.sort(key=lambda x: (x["状态"] != "命中", -x["评分"]))
-    print(f"[2/3] 扫描完成：命中 {sum(1 for r in results if r['状态']=='命中')} 只，"
-          f"备选/潜伏 {sum(1 for r in results if r['状态']!='命中')} 只", flush=True)
+    n_confirm = sum(1 for r in results
+                    if r.get("运行模式") == "过顶确认" and r["状态"] == "命中")
+    n_watch = sum(1 for r in results if r.get("运行模式") == "潜伏待突破")
+    n_watchlist = sum(1 for r in results if r["状态"].startswith("备选"))
+    print(f"[2/3] 扫描完成：过顶确认命中 {n_confirm} 只，备选 {n_watchlist} 只，"
+          f"潜伏待突破 {n_watch} 只", flush=True)
 
     os.makedirs(out_dir, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M")
@@ -578,7 +603,7 @@ def save_results(results: list[dict], cfg: dict, out_dir: str,
         saved += f"\n      {xlsx_path}（Excel/WPS 用这个，代码保留前导 0）"
     print(f"[3/3] 结果已保存：\n{saved}", flush=True)
     if results:
-        show = ["代码", "名称", "最新价", "总市值(亿)", "状态", "形态分级",
+        show = ["代码", "名称", "最新价", "总市值(亿)", "状态", "运行模式", "形态分级",
                 "首阳日", "首阳实体涨幅%", "横盘根数", "横盘缩量比",
                 "突破幅度%", "防守位(首阳低点)", "评分"]
         cols = [c for c in show if c in fields]
@@ -690,8 +715,7 @@ def run_baostock(cfg: dict, limit: int, out_dir: str,
             errors += 1
         else:
             try:
-                item = analyze(stock, bars, cfg)
-                if item:
+                for item in analyze_all(stock, bars, cfg):
                     results.append(item)
             except Exception:  # noqa: BLE001
                 errors += 1
@@ -767,8 +791,7 @@ def run_offline(cfg: dict, limit: int, out_dir: str) -> list[dict]:
             continue
         scanned += 1
         try:
-            item = analyze(stock, bars, cfg)
-            if item:
+            for item in analyze_all(stock, bars, cfg):
                 results.append(item)
         except Exception:  # noqa: BLE001
             pass
@@ -830,8 +853,7 @@ def run(cfg: dict, workers: int, limit: int, out_dir: str,
                 if not bars:
                     errors += 1
                     continue
-                item = analyze(stock, bars, cfg)
-                if item:
+                for item in analyze_all(stock, bars, cfg):
                     results.append(item)
             except Exception:  # noqa: BLE001 - 单只失败不影响整体
                 errors += 1
@@ -844,9 +866,9 @@ def run(cfg: dict, workers: int, limit: int, out_dir: str,
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="单阳不破选股器：筛选『放量立桩—缩量不破—放量过顶』N 字接力形态")
-    parser.add_argument("--stage", choices=["confirm", "watch"],
+    parser.add_argument("--stage", choices=["both", "confirm", "watch"],
                         default=DEFAULT_CFG["stage"],
-                        help="confirm=放量过顶确认（默认）/ watch=缩量横盘潜伏")
+                        help="both=过顶确认+潜伏待突破都输出（默认）/ confirm=仅过顶确认 / watch=仅潜伏")
     parser.add_argument("--body-min", type=float, default=DEFAULT_CFG["body_min"],
                         help="首阳实体涨幅下限%%，默认 5.0（强势取 7）")
     parser.add_argument("--first-vol-ratio", type=float,
