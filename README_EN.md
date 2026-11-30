@@ -1,0 +1,206 @@
+# Single-Yang-Unbroken Screener (单阳不破选股器)
+
+[简体中文](README.md) | English
+
+> ## Disclaimer — read before use
+>
+> - This project is **for personal learning, technical research and entertainment only**. It is **not investment advice, a recommendation, a solicitation, or a basis for any buy/sell decision**.
+> - The program outputs **technical pattern screening results**, not buy or sell signals. The stock market involves risk; make your own independent judgment and consult a qualified professional when needed.
+> - The authors and contributors **do not warrant the accuracy, completeness, timeliness or suitability** of the data, and **assume no liability** for any direct or indirect loss arising from the use or inability to use this project.
+> - Market data comes from third-party services and **the copyright belongs to the respective providers**. This project does not bundle, distribute, resell, or publicly disclose any market data. Users must comply with the terms of service of the relevant providers.
+> - Do not use this project for any unlawful purpose. Do not redistribute, resell, leak or publicly disclose cached market data or result files.
+
+A command-line tool that screens A-share stocks for the **"Single Yang Unbroken" (单阳不破) N-shaped continuation pattern** using daily K-lines. It can also be installed as a WorkBuddy skill. It looks for a three-stage structure: **a heavy-volume bullish spike that plants the pillar (left leg) → 3 to 8 sessions of contracted-volume sideways action that never breaks the spike's low (middle bar) → a volume-backed bullish close above both the consolidation ceiling and the spike high (right leg confirmation)**. The default mode targets the breakout confirmation; use `--stage watch` to find stocks still consolidating before the breakout.
+
+The **data source, market/board filters, market-cap and price pre-filters, cache strategy, and output format** are kept identical to [`expma-pullback-screener`](https://github.com/). The only difference is that **no EXPMA/moving-average filter is used** — the screening is based on the three-stage single-yang-unbroken pattern instead.
+
+## 1. Strategy
+
+### 1.1 Pattern illustration
+
+```
+                              ▉/   Right leg: volume-backed bullish close
+                             ▉▉/   above spike high and consolidation ceiling
+      ── ── ── ── ── ── ── ▉▉▉    Middle bar: 3-9 sessions, contracting volume,
+             ▉             ▉       lows never break the spike's low
+             ▉             ▉      More green (up) bars than red; flat center of gravity
+             ▉             ▉
+   ──────────▉─────────────▉──   Left leg: body gain >= 5%, volume ratio >= 1.5
+             Spike (pillar)        Stop line = spike low; a close below invalidates it
+```
+
+### 1.2 Pre-filters (same as the reference project)
+
+| Condition | Default | Description |
+|-----------|---------|-------------|
+| Market segment | Exclude STAR Market and Beijing Stock Exchange | Code-prefix filter |
+| Risk stocks | Exclude ST / *ST / delisting | Name and data-source ST flags |
+| Market cap | < CNY 30 billion (300 亿元) | Applied before any K-line fetch |
+| Latest price | < CNY 50 | Applied before any K-line fetch |
+
+The two thresholds can be changed with `--max-mktcap` (unit: CNY 10,000 / `万元`) and `--max-price`. Pre-filtering greatly reduces the number of K-lines that need to be downloaded. Note: `1 亿元 = CNY 100 million`, so `300 亿元 = CNY 30 billion`.
+
+### 1.3 Pattern conditions
+
+1. **Spike (left pillar)**: body gain ≥ 5% (7% or a limit-up for stronger candidates), upper/lower shadows allowed, ideally closing above several moving averages; volume ≥ 1.5× the average of the previous 5 sessions. Extreme volume (> 8×) is treated as disagreement and penalized but not hard-excluded.
+2. **Middle bar (unbroken consolidation)**: 3–7 sessions is ideal, 8–9 is a fallback, and more than 9 is excluded as time decay. During consolidation **both the intraday low and the close must stay at or above the spike's low** (strict interpretation), and the average volume must contract to within 70% of the spike's volume. More up bars than down bars is preferred.
+3. **Right leg (breakout confirmation)**: the confirmation bar must be bullish with a body gain ≥ 3% or a limit-up, volume ≥ 0.8× the spike's volume, and a **closing price** above both the spike high and the consolidation ceiling (intraday false breaks do not count). By default the confirmation bar is the latest trading day; `--confirm-offset` allows the last few days and requires the subsequent pullback to hold the spike high.
+
+### 1.4 Strength grading
+
+Graded by where the consolidation low sits relative to the spike:
+
+| Grade | Rule | Status |
+|-------|------|--------|
+| Super N | Consolidation low ≥ spike close | Hit |
+| Standard N | Consolidation low ≥ midpoint of the spike body | Hit |
+| Weak N | Consolidation low ≥ spike low | Watchlist, penalized |
+
+### 1.5 Invalidation conditions (hard filters)
+
+- A **close below the spike low** during consolidation → pattern broken, N-shape invalidated
+- An intraday low below the spike low (strict mode; `--loose-low` relaxes this)
+- More than **9** consolidation bars without a volume-backed breakout → time decay
+- A confirmation bar that is non-bullish, low-volume, or fails to close above the spike high / consolidation ceiling → not a genuine N
+
+### 1.6 Scoring (ordering only)
+
+Once all hard conditions are met, a score is assigned using: strength grade, spike body gain and limit-up, moderate spike volume, sufficient volume contraction during consolidation, more up bars than down, spike closing above MA20/MA60 and through multiple averages, rising MA20, and a healthy breakout volume ratio. **The score only determines result order; it does not affect selection.**
+
+### 1.7 Two run modes
+
+| Mode | Option | Target |
+|------|--------|--------|
+| Breakout confirmation (default) | `--stage confirm` | Breakout already happened, right leg confirmed |
+| Pre-breakout watch | `--stage watch` | Still consolidating on contracting volume, awaiting the second leg |
+
+## 2. Data source and compliance
+
+- **Primary source: BaoStock (证券宝)**. Free, no registration, server protocol (not a web scraper), and unaffected by financial-site WAF controls. The stock list includes ST flags; K-lines are forward-adjusted daily bars with percentage-change fields.
+- **Supplementary data**: market cap and latest price come from a Sina snapshot, fetched once for the whole market and used for pre-filtering.
+- **Fallback source**: `--source web` switches to Sina/Eastmoney lists plus Eastmoney/Tencent K-lines. These web endpoints have rate controls for frequent requests and are not recommended.
+- **Update cadence**: BaoStock daily bars are T+1; the current trading day's data is usually available after about 17:30 China time. Running during market hours normally returns the previous trading day as the latest.
+- **Cache**: K-lines are cached under `output/.cache/`. Freshness is decided by comparing the last cached date with the latest trading day; once a new trading day appears, only stale stocks are re-fetched. Suspended stocks have special handling to avoid repeated requests. Cache files are excluded by `.gitignore`.
+- **Data compliance**: market data belongs to its providers. This project ships no market data with the code. Users must obtain data themselves and comply with the terms of BaoStock, Sina, Eastmoney, Tencent and other providers. Do not resell, distribute, leak or publicly disclose cached data or result files.
+
+Compatibility note: BaoStock 0.9.4 can loop indefinitely on `rs.next()` under Python 3.13 with newer pandas. The code reads `rs.data` directly to avoid this issue.
+
+## 3. Installation
+
+Python 3.10 or newer is required (development and validation used Python 3.13).
+
+```bash
+git clone <repository-url> single-yang-unbroken
+cd single-yang-unbroken
+python -m pip install -r requirements.txt
+```
+
+`requirements.txt` declares `baostock==0.9.4` and `openpyxl==3.1.5`; pandas, numpy and other dependencies are installed automatically by pip. The `vendor/` binary directory is **not committed**, avoiding compatibility issues across Python versions and operating systems.
+
+### Install as a WorkBuddy skill
+
+Clone the repository into your WorkBuddy skills directory, then restart WorkBuddy:
+
+```bash
+# Windows
+git clone <repository-url> "%USERPROFILE%\.workbuddy\skills\single-yang-unbroken"
+
+# macOS / Linux
+git clone <repository-url> ~/.workbuddy/skills/single-yang-unbroken
+```
+
+The skill display name is "单阳不破选股器" and its icon is `_icon.svg` in the directory. `_user_meta.json` contains no absolute paths, so no changes are needed on a new device.
+
+You can also skip the skill installation and use the script directly from the command line.
+
+## 4. Usage
+
+From the repository root:
+
+```bash
+python scripts/screen.py
+```
+
+The program serially scans the filtered universe and writes results to `output/single_yang_<timestamp>.csv`, a matching `.json`, and an Excel-friendly `.xlsx`. A first full-market scan takes about **20–40 minutes** depending on the network; reruns on the same trading day use the cache and usually finish in seconds to tens of seconds.
+
+> **Excel / WPS users: open the `.xlsx` file.** Its code column is stored as text, so leading zeros in codes such as `002187` are preserved. The CSV/JSON keep the raw code strings, but spreadsheet apps may strip leading zeros if you open the CSV and save it.
+
+### Common options
+
+```bash
+python scripts/screen.py --stage watch         # watch mode: consolidation awaiting breakout
+python scripts/screen.py --body-min 7          # spike body gain at least 7%
+python scripts/screen.py --first-vol-ratio 2   # spike volume ratio at least 2x
+python scripts/screen.py --first-vol-max 6     # extreme-volume cap down to 6x
+python scripts/screen.py --consol-min 4        # at least 4 consolidation bars
+python scripts/screen.py --consol-max 5        # preferred consolidation cap 5 bars
+python scripts/screen.py --consol-hard 8       # hard consolidation cap 8 bars
+python scripts/screen.py --consol-vol-ratio 0.5  # consolidate below half the spike volume
+python scripts/screen.py --break-vol-ratio 1.0 # breakout volume at least the spike's
+python scripts/screen.py --break-body-min 5    # confirmation body gain at least 5%
+python scripts/screen.py --confirm-offset 2    # allow a breakout within the last 2 days
+python scripts/screen.py --loose-low           # relax strict low rule, only check closes
+python scripts/screen.py --min-rise 20         # at least 20% run-up before the spike
+python scripts/screen.py --max-mktcap 2000000  # market cap ceiling to CNY 20 billion
+python scripts/screen.py --max-price 30        # price ceiling to CNY 30
+python scripts/screen.py --no-cache            # ignore cache and force re-fetch
+python scripts/screen.py --offline             # offline mode: use only existing local cache
+python scripts/screen.py --limit 500           # scan only the first 500 stocks (debugging)
+python scripts/screen.py --source web          # switch to the fallback web source (not recommended)
+python scripts/screen.py --help                # show all options
+```
+
+### Offline mode
+
+`--offline` makes no network requests. It merges BaoStock cache with older web-source cache, which is useful for reviewing accumulated data without connectivity. It does not check cache freshness; it simply uses whatever local data exists.
+
+## 5. Output fields
+
+The raw CSV/JSON headers are Chinese. The table below maps them to English.
+
+| Raw column | Meaning |
+|------------|---------|
+| 代码 | Stock code |
+| 名称 | Stock name |
+| 最新价 / 最新涨幅% | Latest close price (CNY) and daily change (%) |
+| 总市值(亿) | Market cap in units of CNY 100 million, from the Sina snapshot |
+| 状态 | `命中` = Hit; `备选(弱N/横盘偏长)` = Watchlist (weak N or long consolidation); `潜伏(待过顶)` = watch-mode result |
+| 形态分级 | `超强N` = Super N; `标准N` = Standard N; `弱N` = Weak N |
+| 运行模式 | `过顶确认` = breakout confirmation; `潜伏待突破` = pre-breakout watch |
+| 首阳日 / 首阳实体涨幅% / 首阳涨幅% / 首阳量比 / 首阳涨停 | Spike date, body gain, daily change, volume ratio, limit-up flag |
+| 横盘起日 / 横盘止日 / 横盘根数 / 横盘最低价 / 横盘缩量比 / 横盘阳线数 / 箱体上沿 | Consolidation window, length, lowest low, volume contraction, up-bar count, ceiling |
+| 防守位(首阳低点) | Invalidation line; a close below invalidates the N-shape |
+| 确认日 / 确认实体涨幅% / 确认量比 / 突破幅度% | Breakout confirmation details (empty in watch mode) |
+| MA20向上 / 评分 | Trend confirmation and ordering score; not an investment value |
+
+Again: these fields only describe technical patterns and **do not constitute any operating recommendation**.
+
+## 6. Project structure
+
+```text
+.
+├── SKILL.md                 # WorkBuddy skill definition
+├── README.md                # Chinese documentation
+├── README_EN.md             # English documentation
+├── LICENSE                  # MIT license and third-party notice
+├── requirements.txt         # Python dependencies
+├── _icon.svg                # Skill icon
+├── _user_meta.json          # Skill display name (no absolute paths)
+├── scripts/
+│   ├── screen.py            # Main screening logic and CLI entry point
+│   └── baostock_source.py   # BaoStock data source + Sina market-cap enrichment
+├── references/
+│   └── strategy.md          # Strategy rationale and tuning notes
+├── docs/                    # Documentation and pattern illustration assets
+└── output/                  # Results and cache (cache not committed)
+```
+
+## 7. License and final notice
+
+The project code is released under the [MIT License](LICENSE). Third-party dependencies (BaoStock, pandas, numpy, openpyxl, etc.) carry their own licenses and are installed via pip.
+
+> **Final reminder**: this project is a technical-pattern learning tool, not an investment advisory product. Any trading based on its output is entirely at the user's own risk. Do not distribute, resell, or leak market-data caches, result files, or third-party data.
+
+---
+
+*Once more: for learning and entertainment only. Not investment advice.*
