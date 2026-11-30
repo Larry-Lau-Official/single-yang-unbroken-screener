@@ -1,4 +1,4 @@
-# 单阳不破选股器（Single-Yang-Unbroken Screener）
+# 胡诌单阳不破选股器（Single-Yang-Unbroken Screener）
 
 简体中文 | [English](README_EN.md)
 
@@ -109,7 +109,7 @@ git clone <仓库地址> "%USERPROFILE%\.workbuddy\skills\single-yang-unbroken"
 git clone <仓库地址> ~/.workbuddy/skills/single-yang-unbroken
 ```
 
-技能显示名为「单阳不破选股器」，图标为目录内的 `_icon.svg`。`_user_meta.json` 不写绝对路径，换设备无需修改。
+技能显示名为「胡诌单阳不破选股器」，图标为目录内的 `_icon.svg`。`_user_meta.json` 不写绝对路径，换设备无需修改。
 
 也可以不装成技能，直接当命令行脚本使用。
 

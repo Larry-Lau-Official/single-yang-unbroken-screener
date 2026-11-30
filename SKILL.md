@@ -1,15 +1,15 @@
 ---
 name: single-yang-unbroken
 version: 1.0.0
-display_name: 单阳不破选股器
-display_name_en: Single-Yang-Unbroken Screener
+display_name: 胡诌单阳不破选股器
+display_name_en: HuZhou Single-Yang-Unbroken Screener
 description: 基于「单阳不破」N 字接力形态筛选 A 股个股——先出一根放量攻击性大阳线（左竖立桩），随后 3–8 根 K 线缩量横盘/浅回踩且全程不破该大阳线最低价（中间横笔），待放量阳线收盘突破横盘箱体上沿及首阳高点时形成 N 字右竖（放量过顶）。默认筛「放量过顶确认」，可用 --stage watch 切到「缩量横盘潜伏」。自动排除科创板、北交所、ST 股；总市值 < 300 亿、股价 < 50 元。当用户要求选股、筛选股票、找单阳不破形态或 N 字接力个股时使用本技能。仅供学习研究与娱乐，不构成投资建议。
 description_zh: 基于「单阳不破」N 字接力形态筛选 A 股个股——先出一根放量攻击性大阳线（左竖立桩），随后 3–8 根 K 线缩量横盘/浅回踩且全程不破该大阳线最低价（中间横笔），待放量阳线收盘突破横盘箱体上沿及首阳高点时形成 N 字右竖（放量过顶）。默认筛「放量过顶确认」，可用 --stage watch 切到「缩量横盘潜伏」。自动排除科创板、北交所、ST 股；总市值 < 300 亿、股价 < 50 元。当用户要求选股、筛选股票、找单阳不破形态或 N 字接力个股时使用本技能。仅供学习研究与娱乐，不构成投资建议。
 description_en: Screen A-shares for the "Single Yang Unbroken" N-shaped continuation pattern, which comprises a heavy-volume bullish spike (the left pillar), followed by 3 to 8 sessions of contracted-volume sideways action whose intraday lows never break the spike's low (the middle bar), and finally a volume-backed bullish close above both the consolidation ceiling and the spike high (the right pillar). The default mode targets the breakout confirmation; use --stage watch for the pre-breakout consolidation. Excludes STAR Market, Beijing Stock Exchange, and ST stocks. Market cap below CNY 30 billion and price below CNY 50. Use when the user asks for single-yang-unbroken or N-shape stock screening. For learning, research, and entertainment only, not investment advice.
 agent_created: true
 ---
 
-# 单阳不破选股
+# 胡诌单阳不破选股
 
 ## 用途
 

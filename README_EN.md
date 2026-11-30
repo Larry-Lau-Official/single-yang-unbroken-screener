@@ -1,4 +1,4 @@
-# Single-Yang-Unbroken Screener (单阳不破选股器)
+# HuZhou Single-Yang-Unbroken Screener (胡诌单阳不破选股器)
 
 [简体中文](README.md) | English
 
@@ -109,7 +109,7 @@ git clone <repository-url> "%USERPROFILE%\.workbuddy\skills\single-yang-unbroken
 git clone <repository-url> ~/.workbuddy/skills/single-yang-unbroken
 ```
 
-The skill display name is "单阳不破选股器" and its icon is `_icon.svg` in the directory. `_user_meta.json` contains no absolute paths, so no changes are needed on a new device.
+The skill display name is "胡诌单阳不破选股器" and its icon is `_icon.svg` in the directory. `_user_meta.json` contains no absolute paths, so no changes are needed on a new device.
 
 You can also skip the skill installation and use the script directly from the command line.
 
