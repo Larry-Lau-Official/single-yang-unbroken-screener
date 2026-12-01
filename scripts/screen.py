@@ -17,11 +17,14 @@
 
 失效/证伪（硬过滤）：
   横盘期收盘跌破首阳最低价 → 作废；横盘超过 consol_hard 根仍不过顶 → 作废；
-  过顶缩量或确认笔非阳线 → 不入选。
+  过顶缩量或确认笔非阳线 → 不入选；
+  突破幅度（确认笔收盘高于首阳高点）> break_pct_max%（默认 5）→ 不入选（追高过热）；
+  确认笔距最新交易日 > confirm_offset_max 根（默认 1）→ 不入选（突破过时）；
+  最新交易日收盘未站上 MA20 → 不入选（趋势未确认，两种模式均适用）。
 
 运行模式：
   --stage both（默认）    ：同时运行以下两种模式并合并输出，用「运行模式」字段区分。
-  --stage confirm        ：确认笔为最近交易日（可用 --confirm-offset 放宽到最近数日），
+  --stage confirm        ：确认笔为最近交易日（可用 --confirm-offset 放宽到最近 1 个交易日），
                            筛「已完成 N 字右竖」的强势中继。
   --stage watch          ：最新交易日仍处于缩量横盘段内，筛「等待放量过顶」的潜伏票。
 
@@ -55,7 +58,10 @@ DEFAULT_CFG = {
     "consol_vol_ratio": 0.7,  # 横盘均量 / 首阳量 上限（缩量要求）
     "break_vol_ratio": 0.8,   # 确认笔量 / 首阳量 下限（过前高不能缩量）
     "break_body_min": 3.0,    # 确认笔实体涨幅下限 %（放量中阳/涨停）
+    "break_pct_max": 5.0,     # 突破幅度上限 %：确认笔收盘高于首阳高点的幅度不得超标
     "confirm_offset": 0,      # 确认笔距最新交易日的根数（默认 0 = 今天过顶）
+    "confirm_offset_max": 1,  # 硬上限：突破首阳后不超过 1 个交易日
+    "ma20_latest_required": True,  # 硬条件：最新交易日收盘必须站上 MA20
     "loose_low": False,       # True=盘中最低价的严格不破放宽为只看收盘不破
     "min_rise": 0.0,          # 首阳前 20 日低点到首阳收盘的最小涨幅 %（0=不启用）
     # —— 与参考项目一致的分析窗口与前置过滤 ——
@@ -336,8 +342,13 @@ def analyze(stock: dict, bars: list[dict], cfg: dict) -> dict | None:
     window_start = max(5, n - cfg["lookback"])   # 首阳前至少留 5 根算量比
     stage = cfg["stage"]
 
+    # 硬条件：最近 1 个交易日收盘必须站上 MA20（confirm / watch 两种模式均适用）
+    if cfg["ma20_latest_required"] and (ma20[-1] is None or close[-1] <= ma20[-1]):
+        return None
+
     # 确认笔位置（confirm 模式）；watch 模式最新交易日即横盘末日
-    offset = min(max(int(cfg.get("confirm_offset", 0)), 0), cfg["consol_hard"])
+    # 突破首阳的交易日最多允许 confirm_offset_max 根（默认 1），更早的突破一律剔除
+    offset = min(max(int(cfg.get("confirm_offset", 0)), 0), cfg["confirm_offset_max"])
     k_confirm = n - 1 - offset
     if stage == "confirm" and k_confirm < window_start + cfg["consol_min"]:
         return None
@@ -429,6 +440,8 @@ def analyze(stock: dict, bars: list[dict], cfg: dict) -> dict | None:
             if high[i] <= 0 or close[k] <= high[i] or close[k] <= box_top:
                 continue                                 # 收盘必须过首阳高点与箱体上沿
             break_pct = (close[k] - high[i]) / high[i] * 100
+            if break_pct > cfg["break_pct_max"]:
+                continue                                 # 突破幅度过大，追高过热，剔除
             # 突破后若已有回踩（offset>0），要求收盘不破首阳高点（转支撑）
             if offset > 0 and any(close[j] < high[i] for j in range(k + 1, n)):
                 continue
@@ -892,9 +905,12 @@ def main() -> int:
     parser.add_argument("--break-body-min", type=float,
                         default=DEFAULT_CFG["break_body_min"],
                         help="确认笔实体涨幅下限%%，默认 3.0")
+    parser.add_argument("--break-pct-max", type=float,
+                        default=DEFAULT_CFG["break_pct_max"],
+                        help="突破幅度上限%%（确认笔收盘高于首阳高点），默认 5.0")
     parser.add_argument("--confirm-offset", type=int,
                         default=DEFAULT_CFG["confirm_offset"],
-                        help="确认笔距最新交易日根数，默认 0（今天过顶）")
+                        help="确认笔距最新交易日根数，默认 0（今天过顶），硬上限 1")
     parser.add_argument("--loose-low", action="store_true",
                         help="放宽盘中最低不破为只看收盘不破（弱N也可入选）")
     parser.add_argument("--min-rise", type=float, default=DEFAULT_CFG["min_rise"],
@@ -926,6 +942,7 @@ def main() -> int:
         "consol_vol_ratio": args.consol_vol_ratio,
         "break_vol_ratio": args.break_vol_ratio,
         "break_body_min": args.break_body_min,
+        "break_pct_max": args.break_pct_max,
         "confirm_offset": args.confirm_offset,
         "loose_low": args.loose_low,
         "min_rise": args.min_rise,

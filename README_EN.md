@@ -10,7 +10,7 @@
 > - Market data comes from third-party services and **the copyright belongs to the respective providers**. This project does not bundle, distribute, resell, or publicly disclose any market data. Users must comply with the terms of service of the relevant providers.
 > - Do not use this project for any unlawful purpose. Do not redistribute, resell, leak or publicly disclose cached market data or result files.
 
-A command-line tool that screens A-share stocks for the **"Single Yang Unbroken" (单阳不破) N-shaped continuation pattern** using daily K-lines. It can also be installed as a WorkBuddy skill. It looks for a three-stage structure: **a heavy-volume bullish spike that plants the pillar (left leg) → 3 to 8 sessions of contracted-volume sideways action that never breaks the spike's low (middle bar) → a volume-backed bullish close above both the consolidation ceiling and the spike high (right leg confirmation)**. By default (`--stage both`) it outputs both breakout-confirmed and pre-breakout consolidating stocks, distinguished by the Run Mode column; use `--stage confirm` or `--stage watch` for only one category.
+A command-line tool that screens A-share stocks for the **"Single Yang Unbroken" (单阳不破) N-shaped continuation pattern** using daily K-lines. It can also be installed as a WorkBuddy skill. It looks for a three-stage structure: **a heavy-volume bullish spike that plants the pillar (left leg) → 3 to 8 sessions of contracted-volume sideways action that never breaks the spike's low (middle bar) → a volume-backed bullish close above both the consolidation ceiling and the spike high (right leg confirmation)**. By default (`--stage both`) it outputs both breakout-confirmed and pre-breakout consolidating stocks, distinguished by the Run Mode column; use `--stage confirm` or `--stage watch` for only one category. Hard filters: breakout ≤ 5% above the spike high, breakout no more than 1 trading day ago, and the latest close above MA20.
 
 The **data source, market/board filters, market-cap and price pre-filters, cache strategy, and output format** are kept identical to [`expma-pullback-screener`](https://github.com/). The only difference is that **no EXPMA/moving-average filter is used** — the screening is based on the three-stage single-yang-unbroken pattern instead.
 
@@ -44,7 +44,7 @@ The two thresholds can be changed with `--max-mktcap` (unit: CNY 10,000 / `万�
 
 1. **Spike (left pillar)**: body gain ≥ 5% (7% or a limit-up for stronger candidates), upper/lower shadows allowed, ideally closing above several moving averages; volume ≥ 1.5× the average of the previous 5 sessions. Extreme volume (> 8×) is treated as disagreement and penalized but not hard-excluded.
 2. **Middle bar (unbroken consolidation)**: 3–7 sessions is ideal, 8–9 is a fallback, and more than 9 is excluded as time decay. During consolidation **both the intraday low and the close must stay at or above the spike's low** (strict interpretation), and the average volume must contract to within 70% of the spike's volume. More up bars than down bars is preferred.
-3. **Right leg (breakout confirmation)**: the confirmation bar must be bullish with a body gain ≥ 3% or a limit-up, volume ≥ 0.8× the spike's volume, and a **closing price** above both the spike high and the consolidation ceiling (intraday false breaks do not count). By default the confirmation bar is the latest trading day; `--confirm-offset` allows the last few days and requires the subsequent pullback to hold the spike high.
+3. **Right leg (breakout confirmation)**: the confirmation bar must be bullish with a body gain ≥ 3% or a limit-up, volume ≥ 0.8× the spike's volume, and a **closing price** above both the spike high and the consolidation ceiling (intraday false breaks do not count), while staying ≤ 5% above the spike high (`--break-pct-max`). By default the confirmation bar is the latest trading day; `--confirm-offset` allows at most 1 previous trading day (hard cap) and requires the subsequent pullback to hold the spike high. In addition, the latest trading day's close must be above MA20 in both modes.
 
 ### 1.4 Strength grading
 
@@ -62,6 +62,9 @@ Graded by where the consolidation low sits relative to the spike:
 - An intraday low below the spike low (strict mode; `--loose-low` relaxes this)
 - More than **9** consolidation bars without a volume-backed breakout → time decay
 - A confirmation bar that is non-bullish, low-volume, or fails to close above the spike high / consolidation ceiling → not a genuine N
+- A breakout more than 5% above the spike high → excluded as chasing (tunable via `--break-pct-max`)
+- A breakout older than 1 trading day → excluded as stale (`--confirm-offset` capped at 1)
+- The latest close at or below MA20 → excluded as unconfirmed trend (both modes)
 
 ### 1.6 Scoring (ordering only)
 
@@ -143,7 +146,8 @@ python scripts/screen.py --consol-hard 8       # hard consolidation cap 8 bars
 python scripts/screen.py --consol-vol-ratio 0.5  # consolidate below half the spike volume
 python scripts/screen.py --break-vol-ratio 1.0 # breakout volume at least the spike's
 python scripts/screen.py --break-body-min 5    # confirmation body gain at least 5%
-python scripts/screen.py --confirm-offset 2    # allow a breakout within the last 2 days
+python scripts/screen.py --break-pct-max 3     # tighten breakout ceiling to 3% (default 5%)
+python scripts/screen.py --confirm-offset 1    # allow a breakout within the last 1 day (hard cap)
 python scripts/screen.py --loose-low           # relax strict low rule, only check closes
 python scripts/screen.py --min-rise 20         # at least 20% run-up before the spike
 python scripts/screen.py --max-mktcap 2000000  # market cap ceiling to CNY 20 billion
@@ -175,7 +179,7 @@ The raw CSV/JSON headers are Chinese. The table below maps them to English.
 | 首阳日 / 首阳实体涨幅% / 首阳涨幅% / 首阳量比 / 首阳涨停 | Spike date, body gain, daily change, volume ratio, limit-up flag |
 | 横盘起日 / 横盘止日 / 横盘根数 / 横盘最低价 / 横盘缩量比 / 横盘阳线数 / 箱体上沿 | Consolidation window, length, lowest low, volume contraction, up-bar count, ceiling |
 | 防守位(首阳低点) | Invalidation line; a close below invalidates the N-shape |
-| 确认日 / 确认实体涨幅% / 确认量比 / 突破幅度% | Breakout confirmation details (empty in watch mode) |
+| 确认日 / 确认实体涨幅% / 确认量比 / 突破幅度% | Breakout confirmation details (empty in watch mode); breakout must be ≤ 5% |
 | MA20向上 / 评分 | Trend confirmation and ordering score; not an investment value |
 
 Again: these fields only describe technical patterns and **do not constitute any operating recommendation**.

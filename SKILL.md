@@ -3,9 +3,9 @@ name: single-yang-unbroken-screener
 version: 1.0.0
 display_name: 胡诌单阳不破选股器
 display_name_en: HuZhou Single-Yang-Unbroken Screener
-description: 基于「单阳不破」N 字接力形态筛选 A 股个股——先出一根放量攻击性大阳线（左竖立桩），随后 3–8 根 K 线缩量横盘/浅回踩且全程不破该大阳线最低价（中间横笔），待放量阳线收盘突破横盘箱体上沿及首阳高点时形成 N 字右竖（放量过顶）。默认同时输出「放量过顶确认」与「缩量横盘潜伏」两类结果，结果中以「运行模式」字段区分；可用 --stage confirm/watch 单独筛选。自动排除科创板、北交所、ST 股；总市值 < 300 亿、股价 < 50 元。当用户要求选股、筛选股票、找单阳不破形态或 N 字接力个股时使用本技能。仅供学习研究与娱乐，不构成投资建议。
-description_zh: 基于「单阳不破」N 字接力形态筛选 A 股个股——先出一根放量攻击性大阳线（左竖立桩），随后 3–8 根 K 线缩量横盘/浅回踩且全程不破该大阳线最低价（中间横笔），待放量阳线收盘突破横盘箱体上沿及首阳高点时形成 N 字右竖（放量过顶）。默认同时输出「放量过顶确认」与「缩量横盘潜伏」两类结果，结果中以「运行模式」字段区分；可用 --stage confirm/watch 单独筛选。自动排除科创板、北交所、ST 股；总市值 < 300 亿、股价 < 50 元。当用户要求选股、筛选股票、找单阳不破形态或 N 字接力个股时使用本技能。仅供学习研究与娱乐，不构成投资建议。
-description_en: Screen A-shares for the "Single Yang Unbroken" N-shaped continuation pattern, which comprises a heavy-volume bullish spike (the left pillar), followed by 3 to 8 sessions of contracted-volume sideways action whose intraday lows never break the spike's low (the middle bar), and finally a volume-backed bullish close above both the consolidation ceiling and the spike high (the right pillar). By default both modes run and are merged in the output with a run-mode column; use --stage confirm or --stage watch for a single mode. Excludes STAR Market, Beijing Stock Exchange, and ST stocks. Market cap below CNY 30 billion and price below CNY 50. Use when the user asks for single-yang-unbroken or N-shape stock screening. For learning, research, and entertainment only, not investment advice.
+description: 基于「单阳不破」N 字接力形态筛选 A 股个股——先出一根放量攻击性大阳线（左竖立桩），随后 3–8 根 K 线缩量横盘/浅回踩且全程不破该大阳线最低价（中间横笔），待放量阳线收盘突破横盘箱体上沿及首阳高点时形成 N 字右竖（放量过顶）。默认同时输出「放量过顶确认」与「缩量横盘潜伏」两类结果，结果中以「运行模式」字段区分；可用 --stage confirm/watch 单独筛选。硬性要求：突破幅度 ≤ 5%、突破首阳不超过 1 个交易日、最近 1 个交易日收盘站上 MA20。自动排除科创板、北交所、ST 股；总市值 < 300 亿、股价 < 50 元。当用户要求选股、筛选股票、找单阳不破形态或 N 字接力个股时使用本技能。仅供学习研究与娱乐，不构成投资建议。
+description_zh: 基于「单阳不破」N 字接力形态筛选 A 股个股——先出一根放量攻击性大阳线（左竖立桩），随后 3–8 根 K 线缩量横盘/浅回踩且全程不破该大阳线最低价（中间横笔），待放量阳线收盘突破横盘箱体上沿及首阳高点时形成 N 字右竖（放量过顶）。默认同时输出「放量过顶确认」与「缩量横盘潜伏」两类结果，结果中以「运行模式」字段区分；可用 --stage confirm/watch 单独筛选。硬性要求：突破幅度 ≤ 5%、突破首阳不超过 1 个交易日、最近 1 个交易日收盘站上 MA20。自动排除科创板、北交所、ST 股；总市值 < 300 亿、股价 < 50 元。当用户要求选股、筛选股票、找单阳不破形态或 N 字接力个股时使用本技能。仅供学习研究与娱乐，不构成投资建议。
+description_en: Screen A-shares for the "Single Yang Unbroken" N-shaped continuation pattern, which comprises a heavy-volume bullish spike (the left pillar), followed by 3 to 8 sessions of contracted-volume sideways action whose intraday lows never break the spike's low (the middle bar), and finally a volume-backed bullish close above both the consolidation ceiling and the spike high (the right pillar). By default both modes run and are merged in the output with a run-mode column; use --stage confirm or --stage watch for a single mode. Hard filters: breakout <= 5% above the spike high, breakout within 1 trading day, latest close above MA20. Excludes STAR Market, Beijing Stock Exchange, and ST stocks. Market cap below CNY 30 billion and price below CNY 50. Use when the user asks for single-yang-unbroken or N-shape stock screening. For learning, research, and entertainment only, not investment advice.
 agent_created: true
 ---
 
@@ -39,7 +39,9 @@ agent_created: true
 | 确认笔（右竖） | 放量阳线，收盘 > 首阳高点且 > 横盘箱体上沿 | 盘中假破不算，只看收盘价 |
 | 确认笔量能 | ≥ 首阳量 × 0.8 | 过前高不能缩量 |
 | 确认笔实体 | ≥ 3% 或涨停 | 中阳/涨停确认 |
-| 确认笔位置 | 默认=最新交易日 | `--confirm-offset` 可放宽到最近数日，并要求回踩不破首阳高点 |
+| 确认笔位置 | 默认=最新交易日，最多前 1 日 | `--confirm-offset` 硬上限 1；超过 1 个交易日的突破一律剔除，并要求回踩不破首阳高点 |
+| 突破幅度 | ≤ 5% | 确认笔收盘高于首阳高点的幅度；超过即剔除（追高过热），`--break-pct-max` 可调整 |
+| 最新交易日 MA20 | 收盘 > MA20 | 最近 1 根收盘必须站上 20 日均线；两种模式均适用，硬条件不可关闭 |
 | 总市值 | < 300 亿 | 前置过滤，可用 `--max-mktcap` 调整（单位：万元） |
 | 当前股价 | < 50 元 | 前置过滤，可用 `--max-price` 调整 |
 | 排除 | 科创板(688/689)、北交所、ST/*ST/退市 | 板块与风险过滤 |
@@ -72,7 +74,8 @@ python scripts/screen.py --body-min 7         # 首阳实体涨幅至少 7%（�
 python scripts/screen.py --first-vol-ratio 2  # 首阳量比提高到 2 倍
 python scripts/screen.py --consol-vol-ratio 0.5 # 横盘需缩至首阳量一半以下
 python scripts/screen.py --break-vol-ratio 1.0 # 过顶量至少与首阳持平
-python scripts/screen.py --confirm-offset 2   # 允许最近 2 日内过顶，检查回踩不破前高
+python scripts/screen.py --break-pct-max 3     # 突破幅度上限收紧到 3%（默认 5%）
+python scripts/screen.py --confirm-offset 1    # 允许最近 1 日内过顶（硬上限 1），检查回踩不破前高
 python scripts/screen.py --loose-low          # 放宽盘中不破，只看收盘不破首阳低点
 python scripts/screen.py --min-rise 20        # 首阳前 20 日低点到首阳收盘涨幅至少 20%
 python scripts/screen.py --max-mktcap 2000000 # 市值上限改为 200 亿（万元）
@@ -116,7 +119,7 @@ python scripts/screen.py --source web         # 改用网页接口（不推荐�
 - **首阳日 / 首阳实体涨幅% / 首阳量比 / 首阳涨停**：左竖立桩的量价特征
 - **横盘起日 / 横盘止日 / 横盘根数 / 横盘缩量比 / 横盘阳线数**：中间横笔的缩量与重心表现
 - **防守位(首阳低点)**：形态失效线，收盘跌破即 N 字作废
-- **确认日 / 确认实体涨幅% / 确认量比 / 突破幅度%**：右竖放量过顶的确认信息（潜伏模式为空）
+- **确认日 / 确认实体涨幅% / 确认量比 / 突破幅度%**：右竖放量过顶的确认信息（潜伏模式为空）；突破幅度须 ≤ 5%，超出即不入选
 - **MA20向上** / **评分**：趋势配合与排序分数，不代表投资价值
 
 详细策略原理与调参建议见 `references/strategy.md`。
