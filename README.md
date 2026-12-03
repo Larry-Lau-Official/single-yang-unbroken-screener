@@ -86,11 +86,13 @@
 ## 二、数据源与合规说明
 
 - **主数据源：BaoStock（证券宝）**。免费、免注册，走服务端协议（非网页爬虫），不受财经网站 WAF 风控影响。股票列表含 ST 标记，K 线为前复权日线并带涨跌幅字段。
-- **补充数据**：总市值与当前价来自新浪行情快照接口，一次拉取全市场，用于前置过滤。
-- **备用数据源**：`--source web` 可切到新浪/东财列表 + 东财/腾讯 K 线，但这些网页接口对高频请求有风控，不推荐使用。
-- **更新节奏**：BaoStock 日线为 T+1，交易日约 17:30 后入库当天数据。盘中运行拿到的最新交易日通常是上一交易日。
-- **缓存**：K 线缓存在 `output/.cache/`，按「缓存数据末日 vs 最新交易日」判断新鲜度；只要出现新交易日，就只重新拉取数据过期的股票。停牌股有特殊容错，避免每次重复请求。这些缓存文件已被 `.gitignore` 排除。
-- **数据合规**：行情数据归各数据提供方所有。本项目不随代码分发任何行情数据。使用者应自行获取并遵守 BaoStock、新浪、东方财富、腾讯等提供方的使用条款，不得转售、分发、泄露或公开披露缓存数据与结果文件。
+- **备用数据源：AKShare**。`--source akshare` 可切换，开源免费、免注册，接口与 BaoStock 源完全一致（同一套扫描流程与前置过滤）。列表/市值取东侧 spot 快照，K 线为前复权日线。当 BaoStock 登录失败或服务端不可用时优先用它。
+- **补充数据**：BaoStock 源的总市值与当前价来自新浪行情快照接口；AKShare 源直接复用其列表快照，均一次拉取全市场，用于前置过滤。
+- **网页备用源**：`--source web` 可切到新浪/东财列表 + 东财/腾讯 K 线，但这些网页接口对高频请求有风控，仅作最后手段。
+- **请求休息间隔（防拉黑）**：无论 BaoStock、AKShare 还是网页源，每次真实请求前都经过统一节流器 `rate_limit.throttle()`，相邻请求强制间隔 `--interval` 秒（默认 **0.3 秒**），并保留失败指数退避。可用 `--interval 1` 调大间隔；也可设环境变量 `SCREENER_REQUEST_INTERVAL=0.5`。间隔越大越安全、但全市场扫描越慢。请勿设为 0。
+- **更新节奏**：BaoStock 日线为 T+1，交易日约 17:30 后入库当天数据；AKShare 盘后更新更快。盘中运行拿到的最新交易日通常是上一交易日。
+- **缓存**：K 线缓存在 `output/.cache/`，按「缓存数据末日 vs 最新交易日」判断新鲜度；只要出现新交易日，就只重新拉取数据过期的股票。BaoStock 用 `bs_` 前缀、AKShare 用 `ak_` 前缀，互不干扰；离线模式会合并读取两种缓存与网页缓存。这些缓存文件已被 `.gitignore` 排除。
+- **数据合规**：行情数据归各数据提供方所有。本项目不随代码分发任何行情数据。使用者应自行获取并遵守 BaoStock、AKShare、新浪、东方财富、腾讯等提供方的使用条款，不得转售、分发、泄露或公开披露缓存数据与结果文件。
 
 BaoStock 0.9.4 在 Python 3.13 + 新版 pandas 下 `rs.next()` 会死循环，代码直接读 `rs.data` 规避了该兼容问题。
 
@@ -104,7 +106,7 @@ cd single-yang-unbroken-screener
 python -m pip install -r requirements.txt
 ```
 
-`requirements.txt` 声明 `baostock==0.9.4` 与 `openpyxl==3.1.5`，pandas / numpy 等依赖由 pip 自动安装。**不提交 `vendor/` 二进制目录**，避免不同 Python 版本或操作系统下的兼容问题。
+`requirements.txt` 声明 `baostock==0.9.4`、`openpyxl==3.1.5` 与 `akshare>=1.14.0`（备用源），pandas / numpy 等依赖由 pip 自动安装。**不提交 `vendor/` 二进制目录**，避免不同 Python 版本或操作系统下的兼容问题。AKShare 为可选依赖：只用默认 BaoStock 源时也可不装，但装了才能用 `--source akshare`。
 
 ### 作为 WorkBuddy 技能使用
 
@@ -161,7 +163,9 @@ python scripts/screen.py --max-price 30        # 股价上限改为 30 元
 python scripts/screen.py --no-cache            # 忽略缓存，强制重新拉取
 python scripts/screen.py --offline             # 离线模式：只用本地已有缓存
 python scripts/screen.py --limit 500           # 只扫前 500 只（调试用）
-python scripts/screen.py --source web          # 切到网页备用源（不推荐）
+python scripts/screen.py --source akshare      # 切到 AKShare 备用源（BaoStock 不可用时使用）
+python scripts/screen.py --source web          # 切到网页备用源（最后手段，不推荐）
+python scripts/screen.py --interval 1          # 请求间隔调为 1 秒（更保守，防风控）
 python scripts/screen.py --help                # 查看完整参数
 ```
 
@@ -200,7 +204,9 @@ python scripts/screen.py --help                # 查看完整参数
 ├── _user_meta.json          # 技能显示名（不含绝对路径）
 ├── scripts/
 │   ├── screen.py            # 主筛选逻辑与命令行入口
-│   └── baostock_source.py   # BaoStock 数据源与新浪市值补充
+│   ├── baostock_source.py   # BaoStock 数据源与新浪市值补充
+│   ├── akshare_source.py    # AKShare 备用数据源与市值补充
+│   └── rate_limit.py        # 统一请求节流器（三类数据源共用，防风控）
 ├── references/
 │   └── strategy.md          # 策略原理与调参建议
 ├── docs/                    # 文档与形态示意素材
@@ -209,7 +215,7 @@ python scripts/screen.py --help                # 查看完整参数
 
 ## 七、许可与再次声明
 
-本项目代码采用 [MIT License](LICENSE)。第三方依赖（BaoStock、pandas、numpy、openpyxl 等）各有其自身许可，随 pip 安装。
+本项目代码采用 [MIT License](LICENSE)。第三方依赖（BaoStock、AKShare、pandas、numpy、openpyxl 等）各有其自身许可，随 pip 安装。
 
 > **最终提醒**：本项目是技术形态学习工具，不是投资顾问产品。任何依据其输出进行的交易行为，风险由使用者自行承担。请勿将行情缓存、结果文件或第三方数据对外分发、转售或泄露。
 

@@ -88,7 +88,9 @@ python scripts/screen.py --max-price 30       # 股价上限改为 30 元
 python scripts/screen.py --no-cache           # 强制刷新 K 线缓存
 python scripts/screen.py --offline            # 离线模式：只用本地已缓存数据筛选
 python scripts/screen.py --limit 500          # 只扫前 500 只（调试用）
-python scripts/screen.py --source web         # 改用网页接口（不推荐，易被风控）
+python scripts/screen.py --source akshare     # 改用 AKShare 备用源（BaoStock 不可用时）
+python scripts/screen.py --source web         # 改用网页接口（最后手段，易被风控）
+python scripts/screen.py --interval 1         # 请求间隔调为 1 秒（更保守，防风控）
 ```
 
 完整参数说明见 `scripts/screen.py` 的 `--help`。
@@ -113,9 +115,13 @@ python scripts/screen.py --source web         # 改用网页接口（不推荐�
 
 市值/股价缓存（新浪快照）同样按交易日判断；`--no-cache` 可强制忽略所有缓存重拉，`--offline` 则完全不用网络、只看本地已有数据（不考虑新鲜度）。
 
-**备源：网页接口**（`--source web`）—— 新浪/东财列表 + 东财/腾讯 K 线，仅在 BaoStock 不可用时用。这些接口对高频请求有风控（腾讯 WAF 501、东财断连），内置限速与指数退避，但仍可能失败。
+**备用源：AKShare**（`--source akshare`）—— 开源免费、免注册，接口与 BaoStock 源完全一致（同一套扫描流程与前置过滤）。列表/市值取东侧 spot 快照，K 线为前复权日线。当 BaoStock 登录失败或服务端不可用时优先切换。需安装 `akshare>=1.14.0`（见 requirements.txt）。缓存用 `ak_` 前缀，与 BaoStock 互不干扰。
 
-**离线模式**（`--offline`）—— 不发任何网络请求，自动合并 BaoStock 缓存（`bs_<代码>.json`）与早期网页缓存（`<代码>.json`），适合随时基于已累积数据出结果。全市场扫描每 1000 只落盘一次，中断后重跑会从缓存续传。
+**备源：网页接口**（`--source web`）—— 新浪/东财列表 + 东财/腾讯 K 线，仅在 BaoStock、AKShare 都不可用时用。这些接口对高频请求有风控（腾讯 WAF 501、东财断连），内置限速与指数退避，但仍可能失败。
+
+**请求休息间隔（防拉黑）** —— 三类数据源（BaoStock / AKShare / 网页）的每次真实请求都统一经 `rate_limit.throttle()`，相邻请求强制间隔 `--interval` 秒（默认 0.3 秒），失败另走指数退避。可用 `--interval 1` 调大间隔，或设环境变量 `SCREENER_REQUEST_INTERVAL=0.5`。间隔越大越安全但扫描越慢；不要设为 0。
+
+**离线模式**（`--offline`）—— 不发任何网络请求，自动合并 BaoStock 缓存（`bs_<代码>.json`）、AKShare 缓存（`ak_<代码>.json`）与早期网页缓存（`<代码>.json`），适合随时基于已累积数据出结果。全市场扫描每 1000 只落盘一次，中断后重跑会从缓存续传。
 
 ## 结果解读
 

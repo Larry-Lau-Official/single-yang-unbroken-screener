@@ -86,11 +86,13 @@ By default `--stage both` runs **both modes and merges the output**; each result
 ## 2. Data source and compliance
 
 - **Primary source: BaoStock (证券宝)**. Free, no registration, server protocol (not a web scraper), and unaffected by financial-site WAF controls. The stock list includes ST flags; K-lines are forward-adjusted daily bars with percentage-change fields.
-- **Supplementary data**: market cap and latest price come from a Sina snapshot, fetched once for the whole market and used for pre-filtering.
-- **Fallback source**: `--source web` switches to Sina/Eastmoney lists plus Eastmoney/Tencent K-lines. These web endpoints have rate controls for frequent requests and are not recommended.
-- **Update cadence**: BaoStock daily bars are T+1; the current trading day's data is usually available after about 17:30 China time. Running during market hours normally returns the previous trading day as the latest.
-- **Cache**: K-lines are cached under `output/.cache/`. Freshness is decided by comparing the last cached date with the latest trading day; once a new trading day appears, only stale stocks are re-fetched. Suspended stocks have special handling to avoid repeated requests. Cache files are excluded by `.gitignore`.
-- **Data compliance**: market data belongs to its providers. This project ships no market data with the code. Users must obtain data themselves and comply with the terms of BaoStock, Sina, Eastmoney, Tencent and other providers. Do not resell, distribute, leak or publicly disclose cached data or result files.
+- **Backup source: AKShare**. Switch with `--source akshare`; open-source, free and registration-free, with an interface identical to the BaoStock source (same scanning flow and pre-filters). The list and market cap come from an Eastmoney spot snapshot, and K-lines are forward-adjusted daily bars. Prefer it when BaoStock login fails or its server is unavailable.
+- **Supplementary data**: for the BaoStock source, market cap and latest price come from a Sina snapshot; the AKShare source reuses its own list snapshot. Both fetch the whole market once for pre-filtering.
+- **Web fallback**: `--source web` switches to Sina/Eastmoney lists plus Eastmoney/Tencent K-lines. These web endpoints have rate controls for frequent requests and are only a last resort.
+- **Request spacing (anti-blacklist)**: every real request — BaoStock, AKShare or web — goes through the shared throttle `rate_limit.throttle()`, enforcing a minimum gap of `--interval` seconds between consecutive requests (default **0.3s**), with exponential backoff on failures still in place. Use `--interval 1` for a wider gap, or set environment variable `SCREENER_REQUEST_INTERVAL=0.5`. A larger interval is safer but makes a full-market scan slower. Do not set it to 0.
+- **Update cadence**: BaoStock daily bars are T+1; the current trading day's data is usually available after about 17:30 China time. AKShare updates faster after market close. Running during market hours normally returns the previous trading day as the latest.
+- **Cache**: K-lines are cached under `output/.cache/`. Freshness is decided by comparing the last cached date with the latest trading day; once a new trading day appears, only stale stocks are re-fetched. BaoStock uses the `bs_` prefix and AKShare the `ak_` prefix, so they never collide; offline mode merges both caches with the web cache. Cache files are excluded by `.gitignore`.
+- **Data compliance**: market data belongs to its providers. This project ships no market data with the code. Users must obtain data themselves and comply with the terms of BaoStock, AKShare, Sina, Eastmoney, Tencent and other providers. Do not resell, distribute, leak or publicly disclose cached data or result files.
 
 Compatibility note: BaoStock 0.9.4 can loop indefinitely on `rs.next()` under Python 3.13 with newer pandas. The code reads `rs.data` directly to avoid this issue.
 
@@ -104,7 +106,7 @@ cd single-yang-unbroken-screener
 python -m pip install -r requirements.txt
 ```
 
-`requirements.txt` declares `baostock==0.9.4` and `openpyxl==3.1.5`; pandas, numpy and other dependencies are installed automatically by pip. The `vendor/` binary directory is **not committed**, avoiding compatibility issues across Python versions and operating systems.
+`requirements.txt` declares `baostock==0.9.4`, `openpyxl==3.1.5` and `akshare>=1.14.0` (backup source); pandas, numpy and other dependencies are installed automatically by pip. The `vendor/` binary directory is **not committed**, avoiding compatibility issues across Python versions and operating systems. AKShare is optional: it is not needed if you only use the default BaoStock source, but it is required for `--source akshare`.
 
 ### Install as a WorkBuddy skill
 
@@ -161,7 +163,9 @@ python scripts/screen.py --max-price 30        # price ceiling to CNY 30
 python scripts/screen.py --no-cache            # ignore cache and force re-fetch
 python scripts/screen.py --offline             # offline mode: use only existing local cache
 python scripts/screen.py --limit 500           # scan only the first 500 stocks (debugging)
-python scripts/screen.py --source web          # switch to the fallback web source (not recommended)
+python scripts/screen.py --source akshare      # switch to the AKShare backup source (when BaoStock is unavailable)
+python scripts/screen.py --source web          # switch to the web fallback (last resort, not recommended)
+python scripts/screen.py --interval 1          # widen the request gap to 1 second (more conservative)
 python scripts/screen.py --help                # show all options
 ```
 
@@ -204,7 +208,9 @@ Again: these fields only describe technical patterns and **do not constitute any
 ├── _user_meta.json          # Skill display name (no absolute paths)
 ├── scripts/
 │   ├── screen.py            # Main screening logic and CLI entry point
-│   └── baostock_source.py   # BaoStock data source + Sina market-cap enrichment
+│   ├── baostock_source.py   # BaoStock data source + Sina market-cap enrichment
+│   ├── akshare_source.py    # AKShare backup data source + market-cap enrichment
+│   └── rate_limit.py        # Shared request throttle for all sources (anti-blacklist)
 ├── references/
 │   └── strategy.md          # Strategy rationale and tuning notes
 ├── docs/                    # Documentation and pattern illustration assets
@@ -213,7 +219,7 @@ Again: these fields only describe technical patterns and **do not constitute any
 
 ## 7. License and final notice
 
-The project code is released under the [MIT License](LICENSE). Third-party dependencies (BaoStock, pandas, numpy, openpyxl, etc.) carry their own licenses and are installed via pip.
+The project code is released under the [MIT License](LICENSE). Third-party dependencies (BaoStock, AKShare, pandas, numpy, openpyxl, etc.) carry their own licenses and are installed via pip.
 
 > **Final reminder**: this project is a technical-pattern learning tool, not an investment advisory product. Any trading based on its output is entirely at the user's own risk. Do not distribute, resell, or leak market-data caches, result files, or third-party data.
 

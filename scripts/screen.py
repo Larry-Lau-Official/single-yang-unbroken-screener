@@ -28,9 +28,9 @@
                            筛「已完成 N 字右竖」的强势中继。
   --stage watch          ：最新交易日仍处于缩量横盘段内，筛「等待放量过顶」的潜伏票。
 
-数据源：BaoStock（证券宝，默认，依赖见 requirements.txt；本地 vendor/ 可选），
-网页接口（新浪/东财/腾讯）备用。前置过滤（板块/ST/市值/股价）与
-expma-pullback-screener 完全一致。
+数据源：BaoStock（证券宝，默认）、AKShare（备用，--source akshare）、网页接口（新浪/东财/腾讯，--source web）。
+所有数据源统一经 rate_limit 限速，请求间强制休息 --interval 秒，避免高频触发风控。
+前置过滤（板块/ST/市值/股价）与 expma-pullback-screener 完全一致。依赖见 requirements.txt。
 """
 from __future__ import annotations
 
@@ -86,21 +86,16 @@ UA = {
 # ---------------------------------------------------------------------------
 # 网络与数据抓取（与参考项目一致）
 # ---------------------------------------------------------------------------
-import threading
-_last_request = [0.0]
-_rate_lock = threading.Lock()
-MIN_INTERVAL = 0.12  # 两次请求最小间隔（秒）
+# 三类数据源（BaoStock / AKShare / 网页接口）统一走 rate_limit.throttle()，
+# 保证任意两次请求的间隔不低于 --interval（默认 0.3 秒），配合指数退避降低风控概率。
+import rate_limit  # noqa: E402
 
 
 def http_get(url: str, headers: dict | None = None, timeout: int = 20,
              retries: int = 3) -> str:
     last = None
     for attempt in range(retries + 1):
-        with _rate_lock:
-            wait = MIN_INTERVAL - (time.time() - _last_request[0])
-            if wait > 0:
-                time.sleep(wait)
-            _last_request[0] = time.time()
+        rate_limit.throttle()
         try:
             req = urllib.request.Request(url, headers={**UA, **(headers or {})})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -160,6 +155,7 @@ def _fetch_list_sina() -> list[dict]:
         rows = None
         for attempt in range(4):  # 逐页重试，网络抖动时不要整体放弃
             try:
+                rate_limit.throttle()
                 req = urllib.request.Request(url, headers={**UA, "Referer": "https://finance.sina.com.cn/"})
                 text = urllib.request.urlopen(req, timeout=25).read().decode("gbk", "ignore")
                 rows = json.loads(text)
@@ -703,25 +699,34 @@ def _fresh_by_trade_day(cache_file: str, trade_day: str | None,
 
 
 # ---------------------------------------------------------------------------
-# BaoStock 主流程（推荐：稳定、免费、服务端协议，不受网页 WAF 影响）
+# 服务端数据源主流程（BaoStock / AKShare 共用：稳定、免费、服务端协议）
 # ---------------------------------------------------------------------------
-def run_baostock(cfg: dict, limit: int, out_dir: str,
-                 refresh: bool = False) -> list[dict]:
-    """串行 + 缓存 + 每 300 只重连，资源占用低，可随时中断续跑。"""
-    import baostock_source as bsrc
+def _load_server_source(source: str):
+    """延迟导入数据源模块，返回 (模块, 缓存前缀, 显示名)。"""
+    if source == "akshare":
+        import akshare_source as ssrc
+        return ssrc, "ak", "AKShare"
+    import baostock_source as ssrc
+    return ssrc, "bs", "BaoStock"
 
-    print("[1/3] BaoStock 登录并拉取 A 股列表 ...", flush=True)
-    if not bsrc.login():
-        print("      BaoStock 登录失败，请检查网络", flush=True)
+
+def run_server_source(cfg: dict, limit: int, out_dir: str,
+                      source: str = "baostock", refresh: bool = False) -> list[dict]:
+    """串行 + 缓存 + 每 300 只重连，资源占用低，可随时中断续跑。两源共用。"""
+    ssrc, prefix, label = _load_server_source(source)
+
+    print(f"[1/3] {label} 登录并拉取 A 股列表 ...", flush=True)
+    if not ssrc.login():
+        print(f"      {label} 登录失败，请检查网络或改用 --source akshare", flush=True)
         return []
-    stocks = bsrc.fetch_all_stocks()
-    trade_day = bsrc._cached_trade_day   # 本轮最新交易日，用于判断缓存是否过期
+    stocks = ssrc.fetch_all_stocks()
+    trade_day = ssrc._cached_trade_day   # 本轮最新交易日，用于判断缓存是否过期
     print(f"      最新交易日：{trade_day}", flush=True)
-    # 用新浪列表补充总市值与当前价（一次拉取，按交易日判断缓存）
+    # 补充总市值与当前价（BaoStock 走新浪快照，AKShare 复用 spot_em 快照，均按交易日判断缓存）
     print("      补充市值与股价数据 ...", flush=True)
-    stocks = bsrc.enrich_market_cap(stocks, refresh=refresh, trade_day=trade_day)
+    stocks = ssrc.enrich_market_cap(stocks, refresh=refresh, trade_day=trade_day)
     try:  # 缓存完整列表供离线模式使用
-        with open(_cache_path("bs_stock_list.json"), "w", encoding="utf-8") as fh:
+        with open(_cache_path(f"{prefix}_stock_list.json"), "w", encoding="utf-8") as fh:
             json.dump(stocks, fh, ensure_ascii=False)
     except OSError:
         pass
@@ -748,7 +753,7 @@ def run_baostock(cfg: dict, limit: int, out_dir: str,
     cache_hits = 0
     for i, stock in enumerate(stocks, 1):
         code = stock["code"]
-        cache_file = _cache_path(f"bs_{code}.json")
+        cache_file = _cache_path(f"{prefix}_{code}.json")
         bars = None
         if not refresh and os.path.exists(cache_file):
             try:
@@ -760,8 +765,8 @@ def run_baostock(cfg: dict, limit: int, out_dir: str,
             except Exception:  # noqa: BLE001
                 bars = None
         if not bars:
-            bars = bsrc.fetch_kline(code, stock["market"], cfg["lookback"] + 30,
-                                    trade_day=bsrc._cached_trade_day)
+            bars = ssrc.fetch_kline(code, stock["market"], cfg["lookback"] + 30,
+                                    trade_day=ssrc._cached_trade_day)
             if bars:
                 try:
                     with open(cache_file, "w", encoding="utf-8") as fh:
@@ -780,14 +785,26 @@ def run_baostock(cfg: dict, limit: int, out_dir: str,
         if i % 300 == 0:
             print(f"      已处理 {i}/{len(stocks)}（缓存 {cache_hits}，异常 {errors}）...",
                   flush=True)
-            bsrc.logout()      # 定期重连，避免长连接超时
-            bsrc.login()
+            ssrc.logout()      # 定期重连，避免长连接超时（AKShare 为空操作）
+            ssrc.login()
         if i % 1000 == 0:      # 每千只落盘一次，中断也能保留结果
-            save_results(list(results), cfg, out_dir, scope=f"BaoStock 前 {i} 只")
-    bsrc.logout()
+            save_results(list(results), cfg, out_dir, scope=f"{label} 前 {i} 只")
+    ssrc.logout()
     print(f"      缓存命中 {cache_hits} 只，数据异常 {errors} 只", flush=True)
-    save_results(results, cfg, out_dir, scope="BaoStock 全市场")
+    save_results(results, cfg, out_dir, scope=f"{label} 全市场")
     return results
+
+
+def run_baostock(cfg: dict, limit: int, out_dir: str,
+                 refresh: bool = False) -> list[dict]:
+    """BaoStock 主流程（兼容旧调用）。"""
+    return run_server_source(cfg, limit, out_dir, source="baostock", refresh=refresh)
+
+
+def run_akshare(cfg: dict, limit: int, out_dir: str,
+                refresh: bool = False) -> list[dict]:
+    """AKShare 备用源主流程；接口与 BaoStock 完全一致。"""
+    return run_server_source(cfg, limit, out_dir, source="akshare", refresh=refresh)
 
 
 # ---------------------------------------------------------------------------
@@ -803,6 +820,14 @@ def run_offline(cfg: dict, limit: int, out_dir: str) -> list[dict]:
                 stocks = json.load(fh)
         except Exception:  # noqa: BLE001
             pass
+    if not stocks:
+        ak_list_cache = _cache_path("ak_stock_list.json")
+        if os.path.exists(ak_list_cache):
+            try:
+                with open(ak_list_cache, "r", encoding="utf-8") as fh:
+                    stocks = json.load(fh)
+            except Exception:  # noqa: BLE001
+                pass
     if not stocks:
         cache = _cache_path("stock_list.json")
         if not os.path.exists(cache):
@@ -831,10 +856,17 @@ def run_offline(cfg: dict, limit: int, out_dir: str) -> list[dict]:
         code = stock["code"]
         bars = None
         bs_cache = _cache_path(f"bs_{code}.json")     # BaoStock dict 列表
+        ak_cache = _cache_path(f"ak_{code}.json")     # AKShare dict 列表
         web_cache = _cache_path(f"{code}.json")      # 网页 klines 字符串列表
         if os.path.exists(bs_cache):
             try:
                 with open(bs_cache, "r", encoding="utf-8") as fh:
+                    bars = json.load(fh)
+            except Exception:  # noqa: BLE001
+                pass
+        elif os.path.exists(ak_cache):
+            try:
+                with open(ak_cache, "r", encoding="utf-8") as fh:
                     bars = json.load(fh)
             except Exception:  # noqa: BLE001
                 pass
@@ -973,13 +1005,20 @@ def main() -> int:
     parser.add_argument("--no-cache", action="store_true", help="忽略 K 线缓存")
     parser.add_argument("--offline", action="store_true",
                         help="离线模式：只用本地已缓存数据筛选，不发起任何网络请求")
-    parser.add_argument("--source", choices=["baostock", "web"], default="baostock",
-                        help="数据源：baostock（默认，稳定）/ web（网页接口，易被风控）")
+    parser.add_argument("--source", choices=["baostock", "akshare", "web"], default="baostock",
+                        help="数据源：baostock（默认，稳定）/ akshare（备用，开源免费）/ web（网页接口，易被风控）")
+    parser.add_argument("--interval", type=float, default=None,
+                        help="相邻两次行情请求的最小休息间隔（秒），默认 0.3；"
+                             "也可设环境变量 SCREENER_REQUEST_INTERVAL。调大更安全但更慢")
     parser.add_argument("--max-mktcap", type=float, default=DEFAULT_CFG["max_mktcap"],
                         help="最大总市值（万元），默认 3000000（300 亿）")
     parser.add_argument("--max-price", type=float, default=DEFAULT_CFG["max_price"],
                         help="最大当前股价（元），默认 50")
     args = parser.parse_args()
+
+    if args.interval is not None:
+        rate_limit.set_interval(args.interval)
+    print(f"请求休息间隔：{rate_limit.get_interval():.2f} 秒/次（防风控）", flush=True)
 
     cfg = dict(DEFAULT_CFG)
     cfg.update({
@@ -1007,8 +1046,9 @@ def main() -> int:
     try:
         if args.offline:
             run_offline(cfg, args.limit, args.out)
-        elif args.source == "baostock":
-            run_baostock(cfg, args.limit, args.out, refresh=args.no_cache)
+        elif args.source in ("baostock", "akshare"):
+            run_server_source(cfg, args.limit, args.out,
+                              source=args.source, refresh=args.no_cache)
         else:
             run(cfg, args.workers, args.limit, args.out, offline=False)
     except KeyboardInterrupt:

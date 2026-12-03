@@ -32,6 +32,7 @@ if VENDOR_DIR not in sys.path:
     sys.path.insert(0, VENDOR_DIR)
 
 import baostock as bs  # noqa: E402
+import rate_limit  # noqa: E402
 
 _session_active = False
 _cached_trade_day: str | None = None   # 最近交易日只算一次，避免每只股票重复查询
@@ -41,6 +42,7 @@ def login() -> bool:
     global _session_active
     if _session_active:
         return True
+    rate_limit.throttle()
     lg = bs.login()
     ok = lg.error_code == "0"
     if ok:
@@ -51,6 +53,7 @@ def login() -> bool:
 def logout() -> None:
     global _session_active
     if _session_active:
+        rate_limit.throttle()
         bs.logout()
         _session_active = False
 
@@ -73,6 +76,7 @@ def _latest_trade_day(max_lookback: int = 7) -> str:
         return _cached_trade_day
     for i in range(max_lookback):
         day = (datetime.now() - timedelta(days=i)).strftime("%Y-%m-%d")
+        rate_limit.throttle()
         rs = bs.query_all_stock(day=day)
         # 有数据的日期第一页就有 2000 条；无数据时 data 为空
         if rs.error_code == "0" and rs.data and len(rs.data) >= 100:
@@ -95,6 +99,7 @@ def fetch_all_stocks(day: str | None = None) -> list[dict]:
     day = day or _latest_trade_day()
     global _cached_trade_day
     _cached_trade_day = day       # 记录交易日，供 K 线查询复用
+    rate_limit.throttle()
     rs = bs.query_all_stock(day=day)
     if rs.error_code != "0":
         return []
@@ -154,6 +159,7 @@ def enrich_market_cap(stocks: list[dict], refresh: bool = False,
             rows = None
             for attempt in range(3):
                 try:
+                    rate_limit.throttle()
                     req = urllib.request.Request(
                         url, headers={"User-Agent": "Mozilla/5.0",
                                       "Referer": "https://finance.sina.com.cn/"})
@@ -201,6 +207,7 @@ def fetch_stock_name(full_code: str) -> str:
     """按代码查名称（批量查询时一般不需要）。"""
     if not login():
         return ""
+    rate_limit.throttle()
     rs = bs.query_stock_basic(code=full_code)
     if rs.error_code == "0" and rs.data:
         return rs.data[0][1]
@@ -225,6 +232,7 @@ def fetch_kline(code: str, market: int, bars: int = 180,
     start = (datetime.now() - timedelta(days=int(bars * 1.45) + 20)).strftime("%Y-%m-%d")
     full = _bs_code(code, market)
     fields = "date,open,high,low,close,volume,amount,adjustflag,pctChg"
+    rate_limit.throttle()
     rs = bs.query_history_k_data_plus(full, fields, start_date=start,
                                       end_date=end_date, frequency="d", adjustflag="2")
     if rs.error_code != "0" or not rs.data:

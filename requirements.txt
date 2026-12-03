@@ -4,3 +4,5 @@
 # 建议使用 Python 3.10 及以上版本（开发验证环境为 3.13）
 baostock==0.9.4
 openpyxl==3.1.5
+# AKShare：备用行情数据源（开源免费，--source akshare 时使用）
+akshare>=1.14.0
