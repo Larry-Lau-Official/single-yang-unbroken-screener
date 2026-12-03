@@ -12,7 +12,7 @@
 
 A command-line tool that screens A-share stocks for the **"Single Yang Unbroken" (单阳不破) N-shaped continuation pattern** using daily K-lines. It can also be installed as a WorkBuddy skill. It looks for a three-stage structure: **a heavy-volume bullish spike that plants the pillar (left leg) → 3 to 8 sessions of contracted-volume sideways action that never breaks the spike's low (middle bar) → a volume-backed bullish close above both the consolidation ceiling and the spike high (right leg confirmation)**. By default (`--stage both`) it outputs both breakout-confirmed and pre-breakout consolidating stocks, distinguished by the Run Mode column; use `--stage confirm` or `--stage watch` for only one category. Hard filters: breakout ≤ 5% above the spike high, breakout no more than 1 trading day ago, and the latest close above MA20.
 
-The **data source, market/board filters, market-cap and price pre-filters, cache strategy, and output format** are kept identical to [`expma-pullback-screener`](https://github.com/). The only difference is that **no EXPMA/moving-average filter is used** — the screening is based on the three-stage single-yang-unbroken pattern instead.
+The **data source, market/board filters, market-cap and price pre-filters, cache strategy, and output format** are kept identical to [`expma-pullback-screener`](https://github.com/). The main difference is that **no EXPMA trend filter is used** — screening is based on the three-stage single-yang-unbroken pattern. Moving averages are only used for consolidation-end adhesion scoring (with an optional hard filter); they are not the primary selection criterion.
 
 ## 1. Strategy
 
@@ -43,7 +43,7 @@ The two thresholds can be changed with `--max-mktcap` (unit: CNY 10,000 / `万�
 ### 1.3 Pattern conditions
 
 1. **Spike (left pillar)**: body gain ≥ 5% (7% or a limit-up for stronger candidates), upper/lower shadows allowed, ideally closing above several moving averages; volume ≥ 1.5× the average of the previous 5 sessions. Extreme volume (> 8×) is treated as disagreement and penalized but not hard-excluded.
-2. **Middle bar (unbroken consolidation)**: 3–7 sessions is ideal, 8–9 is a fallback, and more than 9 is excluded as time decay. During consolidation **both the intraday low and the close must stay at or above the spike's low** (strict interpretation), and the average volume must contract to within 70% of the spike's volume. More up bars than down bars is preferred.
+2. **Middle bar (unbroken consolidation)**: 3–7 sessions is ideal, 8–9 is a fallback, and more than 9 is excluded as time decay. During consolidation **both the intraday low and the close must stay at or above the spike's low** (strict interpretation), and the average volume must contract to within 70% of the spike's volume. More up bars than down bars is preferred. Moving-average adhesion is measured on the **last consolidation bar** (the bar before the confirmation bar, or the latest bar in watch mode) using MA5/10/20; by default it only adds score and is not a hard filter.
 3. **Right leg (breakout confirmation)**: the confirmation bar must be bullish with a body gain ≥ 3% or a limit-up, volume ≥ 0.8× the spike's volume, and a **closing price** above both the spike high and the consolidation ceiling (intraday false breaks do not count), while staying ≤ 5% above the spike high (`--break-pct-max`). By default the confirmation bar is the latest trading day; `--confirm-offset` allows at most 1 previous trading day (hard cap) and requires the subsequent pullback to hold the spike high. In addition, the latest trading day's close must be above MA20 in both modes.
 
 ### 1.4 Strength grading
@@ -65,10 +65,12 @@ Graded by where the consolidation low sits relative to the spike:
 - A breakout more than 5% above the spike high → excluded as chasing (tunable via `--break-pct-max`)
 - A breakout older than 1 trading day → excluded as stale (`--confirm-offset` capped at 1)
 - The latest close at or below MA20 → excluded as unconfirmed trend (both modes)
+- Optional hard filter (off by default): with `--require-consol-adhesion`, a consolidation-end MA5/10/20 adhesion above the threshold, or a declining MA60, excludes the stock to avoid mistaking a downtrend continuation for accumulation
+- **A composite score below 60 → dropped from the final results** (default threshold; tune with `--min-score`, set `0` to disable)
 
-### 1.6 Scoring (ordering only)
+### 1.6 Scoring (ordering and final threshold)
 
-Once all hard conditions are met, a score is assigned using: strength grade, spike body gain and limit-up, moderate spike volume, sufficient volume contraction during consolidation, more up bars than down, spike closing above MA20/MA60 and through multiple averages, rising MA20, and a healthy breakout volume ratio. **The score only determines result order; it does not affect selection.**
+Once all hard conditions are met, a score is assigned using: strength grade, spike body gain and limit-up, moderate spike volume, sufficient volume contraction during consolidation, more up bars than down, **consolidation-end MA adhesion (MA5/10/20 range: ≤2% +8 / ≤3% +5 / ≤5% +2)**, spike closing above MA20/MA60 and through multiple averages, rising MA20, and a healthy breakout volume ratio. **The score determines result order and also acts as a final threshold: results below 60 are dropped** (tunable via `--min-score`; set `0` to disable the threshold).
 
 ### 1.7 Two run modes
 
@@ -150,6 +152,9 @@ python scripts/screen.py --break-pct-max 3     # tighten breakout ceiling to 3% 
 python scripts/screen.py --confirm-offset 1    # allow a breakout within the last 1 day (hard cap)
 python scripts/screen.py --loose-low           # relax strict low rule, only check closes
 python scripts/screen.py --min-rise 20         # at least 20% run-up before the spike
+python scripts/screen.py --require-consol-adhesion  # hard filter: consolidation-end adhesion + non-declining MA60 (score-only by default)
+python scripts/screen.py --consol-adhesion-max 2   # tighten adhesion ceiling to 2% (default 3%)
+python scripts/screen.py --min-score 70            # raise score floor to 70 (default 60, 0 disables)
 python scripts/screen.py --max-mktcap 2000000  # market cap ceiling to CNY 20 billion
 python scripts/screen.py --max-price 30        # price ceiling to CNY 30
 python scripts/screen.py --no-cache            # ignore cache and force re-fetch
@@ -178,9 +183,10 @@ The raw CSV/JSON headers are Chinese. The table below maps them to English.
 | 运行模式 | `过顶确认` = breakout confirmation; `潜伏待突破` = pre-breakout watch. Both categories are emitted by default and distinguished by this column |
 | 首阳日 / 首阳实体涨幅% / 首阳涨幅% / 首阳量比 / 首阳涨停 | Spike date, body gain, daily change, volume ratio, limit-up flag |
 | 横盘起日 / 横盘止日 / 横盘根数 / 横盘最低价 / 横盘缩量比 / 横盘阳线数 / 箱体上沿 | Consolidation window, length, lowest low, volume contraction, up-bar count, ceiling |
+| 横盘粘合度% / 四线粘合度% / 粘合等级 | MA5/10/20 (and MA60) range divided by the lowest average at consolidation end, measuring readiness; affects score and thus the threshold by default, with no separate hard rule |
 | 防守位(首阳低点) | Invalidation line; a close below invalidates the N-shape |
 | 确认日 / 确认实体涨幅% / 确认量比 / 突破幅度% | Breakout confirmation details (empty in watch mode); breakout must be ≤ 5% |
-| MA20向上 / 评分 | Trend confirmation and ordering score; not an investment value |
+| MA20向上 / 评分 | Trend confirmation and ordering score; results below the score floor are dropped; not an investment value |
 
 Again: these fields only describe technical patterns and **do not constitute any operating recommendation**.
 

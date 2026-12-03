@@ -64,6 +64,10 @@ DEFAULT_CFG = {
     "ma20_latest_required": True,  # 硬条件：最新交易日收盘必须站上 MA20
     "loose_low": False,       # True=盘中最低价的严格不破放宽为只看收盘不破
     "min_rise": 0.0,          # 首阳前 20 日低点到首阳收盘的最小涨幅 %（0=不启用）
+    "consol_adhesion_max": 3.0,        # 横盘末日三线粘合度硬上限 %（仅在硬开关开启时生效）
+    "require_consol_adhesion": False,  # 硬过滤：横盘末日 MA5/10/20 粘合且 MA60 不下行（默认关）
+    "consol_adhesion_bonus": True,     # 横盘粘合度纳入评分（用于排序与最终门槛，默认开）
+    "min_score": 60.0,                 # 综合评分下限，低于该值的结果不输出（硬过滤）
     # —— 与参考项目一致的分析窗口与前置过滤 ——
     "lookback": 150,          # 分析窗口（交易日）
     "min_bars": 120,          # 最少 K 线根数
@@ -422,6 +426,28 @@ def analyze(stock: dict, bars: list[dict], cfg: dict) -> dict | None:
         up_days = sum(1 for j in consol if close[j] >= op[j])
         box_top = max(high[j] for j in consol)
 
+        # —— 横盘末日均线粘合度（蓄势充分度，测量点 = end_consol）——
+        # confirm 模式为确认笔前一根，watch 模式为最新交易日；不在确认笔之后测量。
+        adh_idx = end_consol
+        adh_vals = [m[adh_idx] for m in (ma5, ma10, ma20)
+                    if m is not None and m[adh_idx] is not None and m[adh_idx] > 0]
+        adh3 = ((max(adh_vals) - min(adh_vals)) / min(adh_vals) * 100
+                if len(adh_vals) == 3 else None)
+        adh4 = None
+        if adh3 is not None and ma60 is not None:
+            m60 = ma60[adh_idx]
+            if m60 is not None and m60 > 0:
+                all_vals = adh_vals + [m60]
+                adh4 = (max(all_vals) - min(all_vals)) / min(all_vals) * 100
+        if cfg.get("require_consol_adhesion"):
+            if adh3 is None or adh3 > cfg["consol_adhesion_max"]:
+                continue
+            # 下跌趋势中的粘合多为下跌中继，要求 MA60 走平或上行
+            if (adh_idx > 0 and ma60 is not None and ma60[adh_idx] is not None
+                    and ma60[adh_idx - 1] is not None
+                    and ma60[adh_idx] < ma60[adh_idx - 1]):
+                continue
+
         # —— 3. 右竖（确认笔）——
         kb = None
         break_ratio = None
@@ -450,7 +476,7 @@ def analyze(stock: dict, bars: list[dict], cfg: dict) -> dict | None:
             if close[-1] >= high[i]:
                 continue
 
-        # —— 评分（仅排序，不影响入选）——
+        # —— 评分（用于排序，并作为最终门槛）——
         score = grade_pts
         score += min(body_pct, 15.0)
         if first_limit:
@@ -466,6 +492,8 @@ def analyze(stock: dict, bars: list[dict], cfg: dict) -> dict | None:
             score += 5
         else:
             score -= 8                                   # 8~9 根，时间偏长
+        if cfg.get("consol_adhesion_bonus") and adh3 is not None:
+            score += 8 if adh3 <= 2 else 5 if adh3 <= 3 else 2 if adh3 <= 5 else 0
         if ma20[i] is not None and close[i] > ma20[i]:
             score += 8
         if ma60[i] is not None and close[i] > ma60[i]:
@@ -482,6 +510,8 @@ def analyze(stock: dict, bars: list[dict], cfg: dict) -> dict | None:
                 score += 10                              # 放量过顶健康区间
         if grade == "弱N" and stage == "confirm":
             score -= 6
+        if score < cfg["min_score"]:
+            continue                                  # 综合评分不足，不作为最终结果
         if score > best_score:
             best_score = score
             status = ("命中" if (grade != "弱N" and L <= cfg["consol_max"])
@@ -508,6 +538,14 @@ def analyze(stock: dict, bars: list[dict], cfg: dict) -> dict | None:
                 "横盘根数": L,
                 "横盘最低价": round(lowest, 2),
                 "横盘缩量比": round(shrink, 2),
+                "横盘粘合度%": round(adh3, 2) if adh3 is not None else None,
+                "四线粘合度%": round(adh4, 2) if adh4 is not None else None,
+                "粘合等级": (
+                    "高度粘合" if adh3 is not None and adh3 <= 2 else
+                    "粘合" if adh3 is not None and adh3 <= 3 else
+                    "轻度粘合" if adh3 is not None and adh3 <= 5 else
+                    "发散" if adh3 is not None else "数据不足"
+                ),
                 "横盘阳线数": up_days,
                 "箱体上沿": round(box_top, 2),
                 "防守位(首阳低点)": round(low[i], 2),
@@ -617,7 +655,7 @@ def save_results(results: list[dict], cfg: dict, out_dir: str,
     print(f"[3/3] 结果已保存：\n{saved}", flush=True)
     if results:
         show = ["代码", "名称", "最新价", "总市值(亿)", "状态", "运行模式", "形态分级",
-                "首阳日", "首阳实体涨幅%", "横盘根数", "横盘缩量比",
+                "首阳日", "首阳实体涨幅%", "横盘根数", "横盘缩量比", "横盘粘合度%",
                 "突破幅度%", "防守位(首阳低点)", "评分"]
         cols = [c for c in show if c in fields]
         widths = {c: max(len(c), *(len(str(r[c])) for r in results[:50])) for c in cols}
@@ -915,6 +953,13 @@ def main() -> int:
                         help="放宽盘中最低不破为只看收盘不破（弱N也可入选）")
     parser.add_argument("--min-rise", type=float, default=DEFAULT_CFG["min_rise"],
                         help="首阳前20日低点到首阳收盘最小涨幅%%，默认 0（不启用）")
+    parser.add_argument("--require-consol-adhesion", action="store_true",
+                        help="硬过滤：横盘末日 MA5/10/20 粘合且 MA60 不下行（默认关，仅加分）")
+    parser.add_argument("--consol-adhesion-max", type=float,
+                        default=DEFAULT_CFG["consol_adhesion_max"],
+                        help="横盘粘合度硬过滤上限%%（配合 --require-consol-adhesion，默认 3.0）")
+    parser.add_argument("--min-score", type=float, default=DEFAULT_CFG["min_score"],
+                        help="综合评分下限，低于该值的结果不输出（默认 60）")
     parser.add_argument("--limit", type=int, default=0, help="只扫描前 N 只（调试用）")
     parser.add_argument("--workers", type=int, default=16, help="并发线程数，默认 16（web 源）")
     parser.add_argument("--out", default=os.path.join(BASE_DIR, "output"),
@@ -946,6 +991,9 @@ def main() -> int:
         "confirm_offset": args.confirm_offset,
         "loose_low": args.loose_low,
         "min_rise": args.min_rise,
+        "require_consol_adhesion": args.require_consol_adhesion,
+        "consol_adhesion_max": args.consol_adhesion_max,
+        "min_score": args.min_score,
         "max_mktcap": args.max_mktcap,
         "max_price": args.max_price,
         "cache_hours": 0 if args.no_cache else DEFAULT_CFG["cache_hours"],
