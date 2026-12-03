@@ -403,6 +403,12 @@ def analyze(stock: dict, bars: list[dict], cfg: dict) -> dict | None:
         consol = range(i + 1, end_consol + 1)
         lowest = min(low[j] for j in consol)
         closes_min = min(close[j] for j in consol)
+        # 硬条件：横盘期收盘价不得高于首阳收盘价，且盘中不得越过首阳最高价。
+        # 防止横盘中途假突破后回落，仍被误判为「尚未过顶」的潜伏形态。
+        if any(close[j] > close[i] + 1e-9 for j in consol):
+            continue
+        if any(high[j] > high[i] + 1e-9 for j in consol):
+            continue
         # 硬条件：收盘价不破首阳最低价；严格派额外要求盘中最低价也不破
         if closes_min < low[i]:
             continue

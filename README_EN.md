@@ -10,7 +10,7 @@
 > - Market data comes from third-party services and **the copyright belongs to the respective providers**. This project does not bundle, distribute, resell, or publicly disclose any market data. Users must comply with the terms of service of the relevant providers.
 > - Do not use this project for any unlawful purpose. Do not redistribute, resell, leak or publicly disclose cached market data or result files.
 
-A command-line tool that screens A-share stocks for the **"Single Yang Unbroken" (单阳不破) N-shaped continuation pattern** using daily K-lines. It can also be installed as a WorkBuddy skill. It looks for a three-stage structure: **a heavy-volume bullish spike that plants the pillar (left leg) → 3 to 8 sessions of contracted-volume sideways action that never breaks the spike's low (middle bar) → a volume-backed bullish close above both the consolidation ceiling and the spike high (right leg confirmation)**. By default (`--stage both`) it outputs both breakout-confirmed and pre-breakout consolidating stocks, distinguished by the Run Mode column; use `--stage confirm` or `--stage watch` for only one category. Hard filters: breakout ≤ 5% above the spike high, breakout no more than 1 trading day ago, and the latest close above MA20.
+A command-line tool that screens A-share stocks for the **"Single Yang Unbroken" (单阳不破) N-shaped continuation pattern** using daily K-lines. It can also be installed as a WorkBuddy skill. It looks for a three-stage structure: **a heavy-volume bullish spike that plants the pillar (left leg) → 3 to 8 sessions of contracted-volume sideways action that never breaks the spike's low (middle bar) → a volume-backed bullish close above both the consolidation ceiling and the spike high (right leg confirmation)**. By default (`--stage both`) it outputs both breakout-confirmed and pre-breakout consolidating stocks, distinguished by the Run Mode column; use `--stage confirm` or `--stage watch` for only one category. Hard filters: every consolidation close must not exceed the spike close and every consolidation intraday high must not exceed the spike high, breakout ≤ 5% above the spike high, breakout no more than 1 trading day ago, and the latest close above MA20.
 
 The **data source, market/board filters, market-cap and price pre-filters, cache strategy, and output format** are kept identical to [`expma-pullback-screener`](https://github.com/). The main difference is that **no EXPMA trend filter is used** — screening is based on the three-stage single-yang-unbroken pattern. Moving averages are only used for consolidation-end adhesion scoring (with an optional hard filter); they are not the primary selection criterion.
 
@@ -22,8 +22,8 @@ The **data source, market/board filters, market-cap and price pre-filters, cache
                               ▉/   Right leg: volume-backed bullish close
                              ▉▉/   above spike high and consolidation ceiling
       ── ── ── ── ── ── ── ▉▉▉    Middle bar: 3-9 sessions, contracting volume,
-             ▉             ▉       lows never break the spike's low
-             ▉             ▉      More green (up) bars than red; flat center of gravity
+             ▉             ▉       lows never break the spike's low; closes/highs
+             ▉             ▉       never exceed the spike close/high; more up bars
              ▉             ▉
    ──────────▉─────────────▉──   Left leg: body gain >= 5%, volume ratio >= 1.5
              Spike (pillar)        Stop line = spike low; a close below invalidates it
@@ -43,7 +43,7 @@ The two thresholds can be changed with `--max-mktcap` (unit: CNY 10,000 / `万�
 ### 1.3 Pattern conditions
 
 1. **Spike (left pillar)**: body gain ≥ 5% (7% or a limit-up for stronger candidates), upper/lower shadows allowed, ideally closing above several moving averages; volume ≥ 1.5× the average of the previous 5 sessions. Extreme volume (> 8×) is treated as disagreement and penalized but not hard-excluded.
-2. **Middle bar (unbroken consolidation)**: 3–7 sessions is ideal, 8–9 is a fallback, and more than 9 is excluded as time decay. During consolidation **both the intraday low and the close must stay at or above the spike's low** (strict interpretation), and the average volume must contract to within 70% of the spike's volume. More up bars than down bars is preferred. Moving-average adhesion is measured on the **last consolidation bar** (the bar before the confirmation bar, or the latest bar in watch mode) using MA5/10/20; by default it only adds score and is not a hard filter.
+2. **Middle bar (unbroken consolidation)**: 3–7 sessions is ideal, 8–9 is a fallback, and more than 9 is excluded as time decay. During consolidation **both the intraday low and the close must stay at or above the spike's low** (strict interpretation), **every close must stay at or below the spike close, and every intraday high must stay at or below the spike high** (no false breakout then fade), and the average volume must contract to within 70% of the spike's volume. More up bars than down bars is preferred. Moving-average adhesion is measured on the **last consolidation bar** (the bar before the confirmation bar, or the latest bar in watch mode) using MA5/10/20; by default it only adds score and is not a hard filter.
 3. **Right leg (breakout confirmation)**: the confirmation bar must be bullish with a body gain ≥ 3% or a limit-up, volume ≥ 0.8× the spike's volume, and a **closing price** above both the spike high and the consolidation ceiling (intraday false breaks do not count), while staying ≤ 5% above the spike high (`--break-pct-max`). By default the confirmation bar is the latest trading day; `--confirm-offset` allows at most 1 previous trading day (hard cap) and requires the subsequent pullback to hold the spike high. In addition, the latest trading day's close must be above MA20 in both modes.
 
 ### 1.4 Strength grading
@@ -52,7 +52,7 @@ Graded by where the consolidation low sits relative to the spike:
 
 | Grade | Rule | Status |
 |-------|------|--------|
-| Super N | Consolidation low ≥ spike close | Hit |
+| Super N | Consolidation low ≥ spike close (extremely rare under the new hard filter; requires consolidation to hug the spike close) | Hit |
 | Standard N | Consolidation low ≥ midpoint of the spike body | Hit |
 | Weak N | Consolidation low ≥ spike low | Watchlist, penalized |
 
@@ -60,6 +60,7 @@ Graded by where the consolidation low sits relative to the spike:
 
 - A **close below the spike low** during consolidation → pattern broken, N-shape invalidated
 - An intraday low below the spike low (strict mode; `--loose-low` relaxes this)
+- Any consolidation **close above the spike close**, or **intraday high above the spike high** → treated as a false breakout and hard-excluded
 - More than **9** consolidation bars without a volume-backed breakout → time decay
 - A confirmation bar that is non-bullish, low-volume, or fails to close above the spike high / consolidation ceiling → not a genuine N
 - A breakout more than 5% above the spike high → excluded as chasing (tunable via `--break-pct-max`)
